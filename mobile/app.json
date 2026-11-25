@@ -25,7 +25,34 @@
     },
     "plugins": [
       "expo-secure-store",
-      "expo-notifications"
-    ]
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow Customer 360 to take photos of meeting evidence.",
+          "photosPermission": "Allow Customer 360 to attach photos as meeting evidence."
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow Customer 360 to use the microphone for voice notes.",
+          "speechRecognitionPermission": "Allow Customer 360 to convert your voice notes to text."
+        }
+      ],
+      "expo-router",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      "./plugins/withLocalNdk",
+      "expo-font",
+      "@react-native-community/datetimepicker"
+    ],
+    "scheme": "customer360"
   }
 }
