@@ -1824,24 +1824,11 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         <div className="sidebar-bottom">
           <div className="nav-caption">Manage</div>
           
-          <button onClick={() => navigateTo('Notifications')}>
-            <Bell size={18} />
-            <span>Notifications</span>
-            {unreadCount > 0 && <span className="nav-count">{unreadCount}</span>}
-          </button>
-          
           <button onClick={() => navigateTo('Administration')}>
             <Settings size={18} />
             <span>Administration</span>
           </button>
 
-          <div className="user">
-            <Avatar name={userName} size="small" />
-            <span>
-              <strong>{userName}</strong>
-              <small>{member?.role ? roleLabel(member.role) : signedIn ? 'Workspace member' : 'Demo preview'}</small>
-            </span>
-          </div>
         </div>
       </aside>
 
@@ -1908,8 +1895,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     <div className="account-id">
                       <strong>{userName}</strong>
                       <small>{userEmail}</small>
+                      {member?.role && <span className="account-role">{roleLabel(member.role)}</span>}
                     </div>
-                    <button role="menuitem" onClick={() => { setAccountOpen(false); navigateTo('Administration'); }}><Settings size={15} /> Administration</button>
                     {signedIn && <a role="menuitem" href="/account"><ShieldCheck size={15} /> Change password</a>}
                     <SignOut localLogin={localLogin} />
                   </div>
@@ -2954,9 +2941,6 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   </div>
 
                   <section className="card admin-card">
-                    <div className="admin-icon">
-                      <ShieldCheck size={32} />
-                    </div>
                     <WorkspaceAccess signedIn={signedIn} onChange={refreshWorkspace} />
                     {signedIn&&<DeviceAccess />}
                     {member?.role==='admin'&&<JobStatus />}
