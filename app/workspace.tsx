@@ -1832,11 +1832,9 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="nav-caption">Manage</div>
-          
-          <button onClick={() => navigateTo('Administration')}>
+          <button onClick={() => navigateTo('Administration')} className={page === 'Administration' ? 'active' : ''}>
             <Settings size={18} />
-            <span>Administration</span>
+            <span>Settings</span>
           </button>
 
         </div>
@@ -1852,7 +1850,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             </button>
             <span>Workspace</span>
             <span>/</span>
-            <strong>{page}</strong>
+            <strong>{page === 'Administration' ? 'Settings' : page}</strong>
             {selectedCustomer && (
               <>
                 <span>/</span>
@@ -2940,10 +2938,10 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 <>
                   <div className="page-header">
                     <div className="page-header-content">
-                      <span className="eyebrow">WORKSPACE SETTINGS</span>
+                      <span className="eyebrow">WORKSPACE</span>
                       <div className="page-header-row">
                         <div>
-                          <h1>Administration</h1>
+                          <h1>Settings</h1>
                           <p>Members, your alerts and system status.</p>
                         </div>
                       </div>
@@ -3077,7 +3075,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         </main>
       </div>
 
-      {mobileMore&&<nav className="mobile-more" aria-label="More modules">{[...navigation.map(n=>n[0]),'Notifications','Administration','Search'].map(name=><button key={name} onClick={()=>{navigateTo(name);setMobileMore(false);}}>{name}</button>)}<button onClick={()=>setMobileMore(false)}>Close menu</button></nav>}
+      {mobileMore&&<nav className="mobile-more" aria-label="More modules">{[...navigation.map(n=>n[0]),'Notifications','Administration','Search'].map(name=><button key={name} onClick={()=>{navigateTo(name);setMobileMore(false);}}>{name==='Administration'?'Settings':name}</button>)}<button onClick={()=>setMobileMore(false)}>Close menu</button></nav>}
       {/* Mobile Navigation */}
       <nav className="mobile-nav">
         <button onClick={() => navigateTo('Overview')} className={page === 'Overview' ? 'active' : ''}>
