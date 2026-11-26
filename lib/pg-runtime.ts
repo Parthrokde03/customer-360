@@ -30,4 +30,4 @@ const bucket={
   async delete(key:string){await sql()`delete from file_contents where key=${key}`;},
   async get(key:string){const [row]=await sql()`select bytes from file_contents where key=${key}`;return row?{body:new Uint8Array(row.bytes)}:null;}
 };
-export const env={...process.env,DB:storage as unknown as D1Database,BUCKET:bucket as unknown as R2Bucket,EMAIL_API_KEY:process.env.EMAIL_API_KEY,EMAIL_FROM:process.env.EMAIL_FROM,EXPO_ACCESS_TOKEN:process.env.EXPO_ACCESS_TOKEN};
+export const env={...process.env,DB:storage as unknown as D1Database,BUCKET:bucket as unknown as R2Bucket,EMAIL_API_KEY:process.env.EMAIL_API_KEY,EMAIL_FROM:process.env.EMAIL_FROM,EXPO_ACCESS_TOKEN:process.env.EXPO_ACCESS_TOKEN,SMTP_HOST:process.env.SMTP_HOST,SMTP_PORT:process.env.SMTP_PORT,SMTP_USER:process.env.SMTP_USER,SMTP_PASS:process.env.SMTP_PASS,APP_URL:process.env.APP_URL};

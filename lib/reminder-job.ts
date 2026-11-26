@@ -1,6 +1,6 @@
 import { canRead, type Membership } from './policy';
 import { reminders } from './reminders';
-import { deliver, type DeliveryConfig } from './delivery';
+import { deliver, emailConfigured, type DeliveryConfig } from './delivery';
 import type { RecordItem } from '../db/schema';
 import { domainWrites } from './domain-storage';
 export async function runReminderJob(db:D1Database,config:DeliveryConfig={},workspace?:string,now=new Date()) {
@@ -46,7 +46,7 @@ export async function runReminderJob(db:D1Database,config:DeliveryConfig={},work
           if(!alerts.some(n=>`${scope}:${m.email}:${n.id}`===delivery.notification_id)||prefs.channels?.[delivery.channel]!==true) {
             await db.prepare("UPDATE delivery_outbox SET status='cancelled' WHERE id=?").bind(delivery.id).run();continue;
           }
-          if(delivery.channel==='email'&&(!config.EMAIL_API_KEY||!config.EMAIL_FROM))continue;
+          if(delivery.channel==='email'&&!emailConfigured(config))continue;
           if(delivery.channel==='push'&&(!config.EXPO_ACCESS_TOKEN||!prefs.pushToken))continue;
           const claim=await db.prepare("UPDATE delivery_outbox SET status='sending',attempts=attempts+1,next_attempt_at=? WHERE id=? AND status IN ('pending','retry') RETURNING id").bind(new Date(now.getTime()+300000).toISOString(),delivery.id).first();
           if(!claim)continue;

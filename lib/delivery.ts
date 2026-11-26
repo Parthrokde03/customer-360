@@ -1,9 +1,21 @@
-export type DeliveryConfig={EMAIL_API_KEY?:string;EMAIL_FROM?:string;APP_URL?:string;EXPO_ACCESS_TOKEN?:string};
+export type DeliveryConfig={EMAIL_API_KEY?:string;EMAIL_FROM?:string;APP_URL?:string;EXPO_ACCESS_TOKEN?:string;SMTP_HOST?:string;SMTP_PORT?:string;SMTP_USER?:string;SMTP_PASS?:string};
+/** Email can go through Resend (EMAIL_API_KEY) or any SMTP server such as Gmail with an app password. */
+export const emailConfigured=(c:DeliveryConfig)=>!!c.EMAIL_FROM&&(!!c.EMAIL_API_KEY||(!!c.SMTP_HOST&&!!c.SMTP_USER&&!!c.SMTP_PASS));
 export async function deliver(channel:string,id:string,email:string,pushToken:string|undefined,config:DeliveryConfig,request:typeof fetch=fetch) {
   // Deliberately omit customer names, feedback and other confidential content from lock-screen/email previews.
   const title='Customer 360 reminder';const text='You have a customer commitment or meeting that needs attention. Open Customer 360 to review your authorized notifications.';
   if(channel==='email') {
-    if(!config.EMAIL_API_KEY||!config.EMAIL_FROM) return {status:'unconfigured' as const};
+    if(!emailConfigured(config)) return {status:'unconfigured' as const};
+    if(!config.EMAIL_API_KEY) {
+      const {createTransport}=await import('nodemailer');
+      const port=Number(config.SMTP_PORT)||465;
+      const transport=createTransport({host:config.SMTP_HOST,port,secure:port===465,auth:{user:config.SMTP_USER,pass:config.SMTP_PASS},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:15000});
+      const info=await transport.sendMail({from:config.EMAIL_FROM,to:email,subject:title,text:config.APP_URL?`${text}
+
+${config.APP_URL}`:text,messageId:`<${id.replace(/[^A-Za-z0-9._-]/g,'.')}@customer360>`});
+      if(!info.accepted?.length)throw Error('Email server did not accept the message.');
+      return {status:'accepted' as const,providerId:info.messageId};
+    }
     const r=await request('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.EMAIL_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify({from:config.EMAIL_FROM,to:[email],subject:title,text}),signal:AbortSignal.timeout(15000)});
     if(!r.ok)throw Error(`Email provider returned ${r.status}`);
     const result=await r.json() as {id?:string};if(!result.id)throw Error('Email provider did not acknowledge the request.');
