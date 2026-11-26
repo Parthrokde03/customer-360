@@ -90,7 +90,7 @@ node tests/api.integration.mjs
 node tests/submission.integration.mjs
 node tests/roles.integration.mjs
 node tests/import.integration.mjs
-node tests/devices-jobs.integration.mjs
+node tests/jobs.integration.mjs
 ```
 
 After the tests finish, stop the test worker with Ctrl+C and close that terminal.

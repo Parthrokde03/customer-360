@@ -10,9 +10,8 @@ export async function auditAuth(email: string, operation: string, details: Recor
   }
 }
 
-/** Ends every web session and device session for an account (password change, reset, disable). */
+/** Ends every signed-in session for an account (password change, reset, disable). */
 export async function revokeAllSessions(email: string, keepDigest?: string) {
   if (keepDigest) await sql()`delete from web_sessions where email=${email} and digest<>${keepDigest}`;
   else await sql()`delete from web_sessions where email=${email}`;
-  await sql()`update device_sessions set revoked=true where email=${email}`;
 }

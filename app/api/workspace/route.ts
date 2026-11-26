@@ -29,7 +29,7 @@ export async function POST(req:Request) {
       await db.insert(userPreferences).values({id,workspace,data:patch}).onConflictDoUpdate({target:userPreferences.id,set:{data:sql`(${userPreferences.data}::jsonb || ${patch}::jsonb)::text`}});
     } else if(body.operation==='reset-password') {
       // Admin sets up or resets sign-in for a member (or invited person) of this workspace.
-      if(member.role!=='admin'||ctx.isDevice) throw new HttpError(403,'Administrator access required.');
+      if(member.role!=='admin') throw new HttpError(403,'Administrator access required.');
       const email=z.string().email().transform(v=>v.toLowerCase()).parse(body.id);
       if(email===member.email) throw new HttpError(400,'Use Change password for your own account.');
       const [target]=await db.select().from(workspaceMembers).where(and(eq(workspaceMembers.email,email),eq(workspaceMembers.workspace,workspace)));

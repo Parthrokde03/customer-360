@@ -3,7 +3,6 @@ import {FeedbackFields} from '../components/feedback-fields';
 import {recentInteractions,leaderConnections,actionAgeing,feedbackThemes,acknowledgementPoints} from '../lib/relationship-insights';
 
 import { reminders } from '../lib/reminders';
-import { DeviceAccess } from '../components/device-access';
 import { JobStatus } from '../components/job-status';
 import { WorkspaceAccess } from '../components/workspace-access';
 import type { Membership } from '../lib/policy';
@@ -3003,7 +3002,6 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   {adminTab === 'system' && (
                     <>
                       {signedIn ? <JobStatus /> : <section className="settings-card"><h3>Reminder service</h3><p className="settings-sub">Sign in as an administrator to see reminder and email status.</p></section>}
-                      {signedIn && <DeviceAccess />}
                     </>
                   )}
                 </>

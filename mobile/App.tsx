@@ -21,11 +21,11 @@ import {ExpoSpeechRecognitionModule,useSpeechRecognitionEvent} from 'expo-speech
 import * as Notifications from 'expo-notifications';
 import {StatusBar} from 'expo-status-bar';
 type Item={id:string;kind:string;title:string;customerId?:string;owner?:string;ownerEmail?:string;date?:string;due?:string;sentiment?:string;status?:string;version?:string;closure?:string;confirmationRequired?:boolean;confirmed?:boolean;description?:string;[key:string]:unknown};
-type Session={url:string;token?:string};
+type Session={url:string};
 const serviceUrl='https://customer-360-theta.vercel.app';
 // Dev-only browser preview with sample data: open the web build with ?demo
 const demoMode=__DEV__&&Platform.OS==='web'&&typeof location!=='undefined'&&location.search.includes('demo');
-function authHeaders(active:Session):Record<string,string>{return active.token?{Authorization:'Bearer '+active.token}:{};}
+
 const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
 const late=(r:Item)=>r.kind==='action'&&r.status!=='Closed'&&!!r.due&&r.due<today();
 export default function App(){return <SafeAreaProvider><Workspace /></SafeAreaProvider>;}
@@ -36,7 +36,7 @@ function Workspace(){
  const [edit,setEdit]=useState<Item|null>(null),[title,setTitle]=useState(''),[customerId,setCustomerId]=useState(''),[sentiment,setSentiment]=useState('Neutral'),[date,setDate]=useState(today()),[status,setStatus]=useState('Open'),[notes,setNotes]=useState(''),[listening,setListening]=useState(false),[confirmed,setConfirmed]=useState(false),[alerts,setAlerts]=useState<{id:string;title:string;message:string;record:Item}[]>([]);
  const [customerQuery,setCustomerQuery]=useState('');
  useEffect(()=>{if(demoMode){setSession({url:'demo'});setInitial(false);return;}SecureStore.getItemAsync('customer360.session').then(v=>{if(v)setSession(JSON.parse(v));}).catch(()=>{}).finally(()=>setInitial(false));},[]);
- async function request(path:string,body?:unknown,active=session){if(!active)throw Error('Connect your device first.');const response=await fetch(active.url+path,{method:body?'POST':'GET',credentials:'include',headers:{...authHeaders(active),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});if(response.status===401){if(active===session && session)await clearSession();throw Error(session?'Your session expired. Sign in again.':'Check your email and password.');}const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
+ async function request(path:string,body?:unknown,active=session){if(!active)throw Error('Please sign in again.');const response=await fetch(active.url+path,{method:body?'POST':'GET',credentials:'include',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});if(response.status===401){if(active===session && session)await clearSession();throw Error(session?'Your session expired. Sign in again.':'Check your email and password.');}const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
  async function refresh(active=session){if(demoMode){setRows(require('./src/dev/demo-data.json'));setMember({email:'priya.sharma@welspun.com',name:'Priya Sharma',role:'relationship_owner'});{const rows=require('./src/dev/demo-data.json') as Item[];const d=today();setAlerts([...rows.filter(r=>r.kind==='action'&&r.status!=='Closed'&&r.due&&r.due<d).slice(0,4).map(r=>({id:'n-overdue-'+r.id,title:'Overdue commitment',message:r.title,record:r})),...rows.filter(r=>r.kind==='feedback'&&r.sentiment==='Critical').slice(0,2).map(r=>({id:'n-critical-'+r.id,title:'Critical feedback',message:r.title,record:r})),...rows.filter(r=>r.kind==='meeting'&&r.status==='Completed').slice(0,2).map(r=>({id:'n-missing-'+r.id,title:'Post-meeting feedback missing',message:r.title,record:r}))]);}return;}setBusy(true);setError('');try{const [data,workspace,notifications]=await Promise.all([request('/api/records',undefined,active),request('/api/workspace',undefined,active),request('/api/notifications',undefined,active)]);setRows(data);setMember(workspace.member);setAlerts(notifications);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  useEffect(()=>{if(session){void refresh();if(!demoMode)void registerPush(session);}},[session]);
  async function signIn(){
@@ -78,7 +78,7 @@ function Workspace(){
  async function signOut(){
   try{
    await unregisterPush();
-   if(session&&!session.token){
+   if(session){
     const response=await fetch(session.url+'/signout-with-chatgpt',{method:'POST',credentials:'include',headers:{Origin:session.url}});
     if(!response.ok)throw Error('Sign-out failed. Please try again.');
    }
@@ -130,7 +130,7 @@ function Workspace(){
    const mime=picked.mimeType?.replace('image/jpg','image/jpeg')||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',pdf:'application/pdf'} as Record<string,string>)[suffix||''];
    if(!['application/pdf','image/png','image/jpeg'].includes(mime))throw Error('Choose a JPEG, PNG or PDF file.');
    const fd=new FormData();fd.append('recordId',record.id);fd.append('file',{uri:picked.uri,name:picked.name,type:mime} as unknown as Blob);
-   const res=await fetch(session!.url+'/api/files',{method:'POST',credentials:'include',headers:authHeaders(session!),body:fd,signal:AbortSignal.timeout(15000)});
+   const res=await fetch(session!.url+'/api/files',{method:'POST',credentials:'include',body:fd,signal:AbortSignal.timeout(15000)});
    const evidence=await res.json();if(!res.ok)throw Error(evidence.error||'Upload failed.');
    const saved=await request('/api/records',{id:record.id,version:record.version,kind:record.kind,data:{...record,attachments:[...(Array.isArray(record.attachments)?record.attachments:[]),evidence]}});
    setRows(old=>old.map(r=>r.id===saved.id?saved:r));setEdit(old=>old&&old.id===saved.id?{...old,version:saved.version,attachments:saved.attachments}:old);setToast('Evidence attached');
@@ -243,7 +243,7 @@ function Workspace(){
  <View style={{gap:6}}><Label kind="callout" color={t.color.textSecondary}>Status</Label><SegmentedControl wrap options={['Open','In Progress','Delayed','Closed']} value={status} onChange={v=>{setStatus(v);void Haptics.selectionAsync();}}/></View>
  <TextField label={status==='Closed'?'Closure remarks (required)':'Progress notes'} value={notes} onChange={setNotes} multiline placeholder={status==='Closed'?'What was done and how the customer was informed':'What changed since the last update'}/>
  {!!edit.confirmationRequired&&<Pressable accessibilityRole="switch" accessibilityState={{checked:confirmed}} onPress={()=>setConfirmed(!confirmed)} style={[ui.panel,{flexDirection:'row',alignItems:'center',gap:t.space.md}]}><View style={ui.grow}><Label kind="callout">Customer confirmed closure</Label><Muted>Required before this commitment can close</Muted></View><View style={{width:40,height:24,borderRadius:12,padding:3,backgroundColor:confirmed?t.primary[700]:t.color.borderStrong}}><View style={{width:18,height:18,borderRadius:9,backgroundColor:t.color.surface,alignSelf:confirmed?'flex-end':'flex-start'}}/></View></Pressable>}
- <SectionHeader title="Evidence" count={Array.isArray(edit.attachments)?edit.attachments.length:0}/>{Array.isArray(edit.attachments)&&edit.attachments.map(f=><AttachmentTile key={f.id} name={f.name} size={f.size} status="Attached" open={async()=>{try{const response=await fetch(session.url+'/api/files?id='+encodeURIComponent(f.id),{credentials:'include',headers:authHeaders(session),signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Unable to open this attachment.');const reader=new FileReader();reader.onload=()=>{const uri=String(reader.result);if(f.type==='application/pdf')void displayPdf(uri.slice(uri.indexOf(',')+1),0).catch(()=>setError('This PDF could not be opened.'));else{setPdf('');setPreview(uri);}};reader.readAsDataURL(await response.blob());}catch(e){setError((e as Error).message);}}}/>)}
+ <SectionHeader title="Evidence" count={Array.isArray(edit.attachments)?edit.attachments.length:0}/>{Array.isArray(edit.attachments)&&edit.attachments.map(f=><AttachmentTile key={f.id} name={f.name} size={f.size} status="Attached" open={async()=>{try{const response=await fetch(session.url+'/api/files?id='+encodeURIComponent(f.id),{credentials:'include',signal:AbortSignal.timeout(15000)});if(!response.ok)throw Error('Unable to open this attachment.');const reader=new FileReader();reader.onload=()=>{const uri=String(reader.result);if(f.type==='application/pdf')void displayPdf(uri.slice(uri.indexOf(',')+1),0).catch(()=>setError('This PDF could not be opened.'));else{setPdf('');setPreview(uri);}};reader.readAsDataURL(await response.blob());}catch(e){setError((e as Error).message);}}}/>)}
  <Button title={uploading?'Uploading…':'Add photo or file'} loading={uploading} variant="outline" icon={Paperclip} onPress={()=>attach(edit)}/>
  {!!preview&&<Card><Image accessibilityLabel="Evidence preview" source={{uri:preview}} style={{width:'100%',height:t.touch.capture*4,borderRadius:t.radius.field}} resizeMode="contain"/>{!!pdf&&<View style={ui.rowNoWrap}><Button title="Previous" small full={false} variant="outline" disabled={!pdfPage} onPress={()=>void displayPdf(pdf,pdfPage-1)}/><View style={ui.grow}><Muted>Page {pdfPage+1} of {pdfPages}</Muted></View><Button title="Next" small full={false} variant="outline" disabled={pdfPage+1>=pdfPages} onPress={()=>void displayPdf(pdf,pdfPage+1)}/></View>}<Button title="Close preview" variant="ghost" onPress={()=>setPreview('')}/></Card>}</>:null}
  </BottomSheet></SafeAreaView>;

@@ -1,30 +1,18 @@
 import { getChatGPTUser } from '../app/chatgpt-auth';
 import { getDb } from '../db';
-import { workspaceMembers, workspaceInvites, records, deviceSessions } from '../db/schema';
-import { headers } from 'next/headers';
-import { tokenHash } from './device-auth';
+import { workspaceMembers, workspaceInvites, records } from '../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import { canRead, type Membership } from './policy';
 import type { RecordItem } from '../db/schema';
 export class HttpError extends Error { constructor(public status:number, message:string) { super(message); } }
 export async function context() {
-  let user = await getChatGPTUser();
-  let deviceWorkspace:string|undefined;
-  const authorization=(await headers()).get('authorization');
-  if(authorization) {
-    const token=authorization.startsWith('Bearer ')?authorization.slice(7):'';
-    if(!/^[a-f0-9]{64}$/.test(token)) throw new HttpError(401,'Invalid device session.');
-    const [session]=await getDb().select().from(deviceSessions).where(eq(deviceSessions.tokenHash,await tokenHash(token)));
-    if(!session||session.revoked||session.expiresAt<=new Date().toISOString()) throw new HttpError(401,'Device session expired or revoked.');
-    deviceWorkspace=session.workspace;
-    user={userId:session.email,email:session.email,displayName:session.name,fullName:session.name};
-  }
+  const user = await getChatGPTUser();
   if (!user) throw new HttpError(401,'Sign in required.');
   const db = getDb(); const email = user.email.toLowerCase();
   // No implicit access: an admin must invite the user. A signed-in user with no
   // membership joins the workspace that invited them (oldest invitation first).
   let [row] = await db.select().from(workspaceMembers).where(eq(workspaceMembers.email,email));
-  if(!row && !deviceWorkspace) {
+  if(!row) {
     const [invite] = await db.select().from(workspaceInvites).where(eq(workspaceInvites.email,email)).limit(1);
     if(!invite) throw new HttpError(403,'Your account has not been added to a workspace yet. Ask your administrator for an invitation.');
     const data = JSON.parse(invite.data);
@@ -35,9 +23,8 @@ export async function context() {
     [row] = await db.select().from(workspaceMembers).where(eq(workspaceMembers.email,email));
   }
   if (!row?.active) throw new HttpError(403,'Workspace membership is disabled.');
-  if(deviceWorkspace&&deviceWorkspace!==row.workspace) throw new HttpError(401,'Workspace changed. Connect this device again.');
   const member:Membership = {...row,role:row.role as Membership['role'],functions:JSON.parse(row.functions),customers:JSON.parse(row.customers)};
-  return {db,user,member,workspace:row.workspace,isDevice:!!deviceWorkspace};
+  return {db,user,member,workspace:row.workspace};
 }
 type Ctx=Awaited<ReturnType<typeof context>>;
 const toItem=(r:typeof records.$inferSelect):RecordItem=>({...JSON.parse(r.data),createdAt:r.createdAt,id:r.id,kind:r.kind,version:r.updatedAt});
