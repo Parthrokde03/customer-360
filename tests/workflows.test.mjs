@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {recentInteractions,leaderConnections,actionAgeing,feedbackThemes,acknowledgementPoints} from '../lib/relationship-insights.ts';
 import {reminders} from '../lib/reminders.ts';
+import {hashPassword,verifyPassword,matchesPreviousPassword} from '../lib/password.ts';
+
+test('consumed temporary passwords cannot sign in and cannot become the permanent password',async()=>{
+ const temporary='Temporary-example-72h';
+ const original=await hashPassword(temporary);
+ assert.equal((await verifyPassword(temporary,original)).ok,true);
+ const consumed={...original,hash:'consumed$'+original.hash};
+ assert.equal((await verifyPassword(temporary,consumed)).ok,false);
+ assert.equal((await matchesPreviousPassword(temporary,consumed)).ok,true);
+ assert.equal((await matchesPreviousPassword('Different-permanent-password',consumed)).ok,false);
+});
 
 test('briefs include meetings, connects count participants once, and action age uses creation',()=>{
  const rows=[{id:'m',kind:'meeting',title:'Review',customerId:'c',date:'2026-10-01',status:'Completed',owner:'Leader A',participants:['Leader A','Leader B']},{id:'f',kind:'feedback',title:'Feedback',customerId:'c',meetingId:'m',date:'2026-10-01',owner:'Leader A',concernTheme:'Speed',expectations:'Faster replies'},{id:'m2',kind:'meeting',title:'Visit',customerId:'c',date:'2026-10-02',status:'Completed',owner:'Leader A'},{id:'f2',kind:'feedback',title:'Again',customerId:'c',date:'2026-10-03',owner:'Leader B',concernTheme:' speed '},{id:'a',kind:'action',title:'Follow up',customerId:'c',status:'Open',createdAt:'2026-10-01T00:00:00Z',due:'2027-01-01'}];

@@ -4,10 +4,12 @@ import { workspaceMembers, workspaceInvites, records } from '../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import { canRead, type Membership } from './policy';
 import type { RecordItem } from '../db/schema';
-export class HttpError extends Error { constructor(public status:number, message:string) { super(message); } }
+export class HttpError extends Error { constructor(public status:number, message:string, public code?:string) { super(message); } }
 export async function context() {
   const user = await getChatGPTUser();
   if (!user) throw new HttpError(401,'Sign in required.');
+  // Temporary passwords only unlock the set-password step; every workspace API stays closed until then.
+  if (user.mustChangePassword) throw new HttpError(403,'Set a new password to continue.','password-change-required');
   const db = getDb(); const email = user.email.toLowerCase();
   // No implicit access: an admin must invite the user. A signed-in user with no
   // membership joins the workspace that invited them (oldest invitation first).
@@ -53,7 +55,7 @@ export function checkOrigin(req:Request) {
   if(req.headers.get('origin') && req.headers.get('origin')!==new URL(req.url).origin) throw new HttpError(403,'Invalid origin.');
 }
 export function failure(e:unknown) {
-  if(e instanceof HttpError) return Response.json({error:e.message},{status:e.status});
+  if(e instanceof HttpError) return Response.json(e.code?{error:e.message,code:e.code}:{error:e.message},{status:e.status});
   console.error('Workspace request failed',e instanceof Error ? e.name : 'Unknown error');
   return Response.json({error:'Unable to complete request. Please try again.'},{status:500});
 }

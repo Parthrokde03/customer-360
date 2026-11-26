@@ -2955,7 +2955,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
 
                   {adminTab === 'team' && (
                     <>
-                      <WorkspaceAccess signedIn={signedIn} onChange={refreshWorkspace} />
+                      <WorkspaceAccess signedIn={signedIn} onChange={refreshWorkspace} customers={allCustomers.map(c => ({ id: c.id, title: c.title, function: c.function }))} />
                       <details className="role-guide">
                         <summary>What can each role see?</summary>
                         <table>

@@ -5679,3 +5679,9 @@ html:has(.modal-backdrop), body:has(.modal-backdrop) { overflow: hidden; }
 .collapsed .sidebar > .brand { padding-left: 18px; padding-right: 8px; }
 .sidebar-bottom { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border-light) !important; }
 .sidebar-bottom > button.active { background: var(--teal-light); color: var(--teal-hover); font-weight: 600; }
+
+/* Role scope pickers in the invite form */
+.team-invite-form fieldset { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+.team-invite-form legend { font-weight: 600; margin-bottom: 6px; }
+.team-chips { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.team-chips .team-check { margin-top: 0; }

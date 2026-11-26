@@ -7,6 +7,8 @@ export type ChatGPTUser = {
   displayName: string;
   email: string;
   fullName: string | null;
+  /** True while the account is still on an administrator-issued temporary password. */
+  mustChangePassword: boolean;
 };
 
 const USER_ID_HEADER = "oai-authenticated-user-id";
@@ -22,8 +24,8 @@ const CALLBACK_PATH = "/callback";
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
   const token=(await cookies()).get('customer360-session')?.value;
   if(!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const [user]=await sql()`select a.email,a.name from web_sessions s join web_accounts a on a.email=s.email where s.digest=${digest(token)} and s.expires_at>now()`;
-  return user ? {userId:user.email,email:user.email,displayName:user.name,fullName:user.name} : null;
+  const [user]=await sql()`select a.email,a.name,a.must_change_password from web_sessions s join web_accounts a on a.email=s.email where s.digest=${digest(token)} and s.expires_at>now()`;
+  return user ? {userId:user.email,email:user.email,displayName:user.name,fullName:user.name,mustChangePassword:!!user.must_change_password} : null;
 }
 
 export async function requireChatGPTUser(

@@ -35,6 +35,8 @@ function Workspace(){
  const [rows,setRows]=useState<Item[]>([]),[member,setMember]=useState<{email:string;name:string;role:string}|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[query,setQuery]=useState(''),[selected,setSelected]=useState<Item|null>(null);
  const [edit,setEdit]=useState<Item|null>(null),[title,setTitle]=useState(''),[customerId,setCustomerId]=useState(''),[sentiment,setSentiment]=useState('Neutral'),[date,setDate]=useState(today()),[status,setStatus]=useState('Open'),[notes,setNotes]=useState(''),[listening,setListening]=useState(false),[confirmed,setConfirmed]=useState(false),[alerts,setAlerts]=useState<{id:string;title:string;message:string;record:Item}[]>([]);
  const [customerQuery,setCustomerQuery]=useState('');
+ // Set while a newly invited user, signed in with a temporary password, must choose their own.
+ const [setup,setSetup]=useState<{url:string;email:string}|null>(null),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
  useEffect(()=>{if(demoMode){setSession({url:'demo'});setInitial(false);return;}SecureStore.getItemAsync('customer360.session').then(v=>{if(v)setSession(JSON.parse(v));}).catch(()=>{}).finally(()=>setInitial(false));},[]);
  async function request(path:string,body?:unknown,active=session){if(!active)throw Error('Please sign in again.');const response=await fetch(active.url+path,{method:body?'POST':'GET',credentials:'include',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});if(response.status===401){if(active===session && session)await clearSession();throw Error(session?'Your session expired. Sign in again.':'Check your email and password.');}const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
  async function refresh(active=session){if(demoMode){setRows(require('./src/dev/demo-data.json'));setMember({email:'priya.sharma@welspun.com',name:'Priya Sharma',role:'relationship_owner'});{const rows=require('./src/dev/demo-data.json') as Item[];const d=today();setAlerts([...rows.filter(r=>r.kind==='action'&&r.status!=='Closed'&&r.due&&r.due<d).slice(0,4).map(r=>({id:'n-overdue-'+r.id,title:'Overdue commitment',message:r.title,record:r})),...rows.filter(r=>r.kind==='feedback'&&r.sentiment==='Critical').slice(0,2).map(r=>({id:'n-critical-'+r.id,title:'Critical feedback',message:r.title,record:r})),...rows.filter(r=>r.kind==='meeting'&&r.status==='Completed').slice(0,2).map(r=>({id:'n-missing-'+r.id,title:'Post-meeting feedback missing',message:r.title,record:r}))]);}return;}setBusy(true);setError('');try{const [data,workspace,notifications]=await Promise.all([request('/api/records',undefined,active),request('/api/workspace',undefined,active),request('/api/notifications',undefined,active)]);setRows(data);setMember(workspace.member);setAlerts(notifications);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
@@ -46,11 +48,30 @@ function Workspace(){
    const response=await fetch(serviceUrl+'/signin-with-chatgpt',{method:'POST',credentials:'include',headers:{Origin:serviceUrl,'Content-Type':'application/x-www-form-urlencoded'},body:'email='+encodeURIComponent(account)+'&password='+encodeURIComponent(password)});
    if(!response.ok)throw Error('Sign-in is unavailable. Please try again.');
    if(response.url?.includes('login=invalid'))throw Error('Check your email and password.');
+   if(response.url?.includes('login=locked'))throw Error('Too many sign-in attempts. Wait 15 minutes and try again.');
+   if(response.url?.includes('login=expired'))throw Error('Your temporary password has expired. Ask your administrator for a new one.');
    const next={url:serviceUrl};
+   const probe=await fetch(serviceUrl+'/api/workspace',{credentials:'include',signal:AbortSignal.timeout(15000)});
+   if(probe.status===403&&(await probe.json().catch(()=>({}))).code==='password-change-required'){setPassword('');setSetup({url:serviceUrl,email:account});return;}
    const workspace=await request('/api/workspace',undefined,next);
    if(workspace.member?.email?.toLowerCase()!==account)throw Error('Check your email and password.');
    await SecureStore.setItemAsync('customer360.session',JSON.stringify(next));
    setPassword('');setPage('Home');setSession(next);
+  }catch(e){setError((e as Error).message);}finally{setBusy(false);}
+ }
+ async function finishSetup(){
+  if(!setup)return;
+  if(newPassword.length<12){setError('Use at least 12 characters.');return;}
+  if(newPassword!==confirmPassword){setError('The passwords do not match.');return;}
+  setBusy(true);setError('');
+  try{
+   const response=await fetch(setup.url+'/api/account',{method:'POST',credentials:'include',headers:{Origin:setup.url,'Content-Type':'application/json'},body:JSON.stringify({newPassword}),signal:AbortSignal.timeout(15000)});
+   const data=await response.json().catch(()=>({}));
+   if(response.status===401){setSetup(null);throw Error(data.error||'Your temporary password has expired. Ask your administrator for a new one.');}
+   if(!response.ok)throw Error(data.error||'Could not set your password.');
+   const next={url:setup.url};
+   await SecureStore.setItemAsync('customer360.session',JSON.stringify(next));
+   setNewPassword('');setConfirmPassword('');setSetup(null);setPage('Home');setSession(next);
   }catch(e){setError((e as Error).message);}finally{setBusy(false);}
  }
  async function clearSession(){
@@ -170,12 +191,21 @@ function Workspace(){
    <Text style={{fontFamily:'Manrope_800ExtraBold',fontSize:30,lineHeight:36,color:t.color.surface,letterSpacing:-0.6}}>One customer.{'\n'}One memory.{'\n'}<Text style={{color:t.primary[200]}}>One GCC view.</Text></Text>
   </View>
   <View style={{flex:1,backgroundColor:t.color.background,borderTopLeftRadius:t.radius.sheet,borderTopRightRadius:t.radius.sheet,padding:t.space.screen,gap:t.space.lg}}>
+   {setup?<>
+   <View style={{gap:4}}><Label kind="h1">Set your password</Label><Muted kind="callout">You signed in with a temporary password. Choose your own to continue.</Muted></View>
+   {message}
+   <TextField label="New password (at least 12 characters)" value={newPassword} onChange={setNewPassword} secure autoComplete="new-password"/>
+   <TextField label="Confirm new password" value={confirmPassword} onChange={setConfirmPassword} secure autoComplete="new-password" returnKeyType="go" onSubmitEditing={()=>{if(!busy)void finishSetup();}}/>
+   <Button title="Set password and continue" loading={busy} disabled={!newPassword||!confirmPassword} onPress={()=>void finishSetup()}/>
+   <Button title="Cancel" variant="secondary" onPress={()=>{setSetup(null);setNewPassword('');setConfirmPassword('');setError('');void fetch(setup.url+'/signout-with-chatgpt',{method:'POST',credentials:'include',headers:{Origin:setup.url}}).catch(()=>{});}}/>
+   </>:<>
    <View style={{gap:4}}><Label kind="h1">Sign in</Label><Muted kind="callout">Use the work account your administrator set up for you.</Muted></View>
    {message}
    <TextField label="Work email" value={email} onChange={setEmail} keyboardType="email-address" autoComplete="email" autoCapitalize="none" placeholder="name@welspun.com"/>
    <TextField label="Password" value={password} onChange={setPassword} secure autoComplete="current-password" returnKeyType="go" onSubmitEditing={()=>{if(!busy&&email.trim()&&password)void signIn();}}/>
    <Button title="Sign in" loading={busy} disabled={!email.trim()||!password} onPress={()=>void signIn()}/>
-   <Text style={[t.type.caption,{color:t.color.textSecondary,textAlign:'center'}]}>Forgot your password? Ask your workspace administrator to reset it.</Text>
+   <Text style={[t.type.caption,{color:t.color.textSecondary,textAlign:'center'}]}>New here? Use the temporary password from your invitation email. Forgot your password? Ask your workspace administrator to reset it.</Text>
+   </>}
   </View></ScrollView></KeyboardAvoidingView></SafeAreaView>;
  const refreshControl=<RefreshControl refreshing={busy&&!!member} onRefresh={()=>void refresh()} colors={[t.primary[700]]}/>;
  const stamp=new Date();

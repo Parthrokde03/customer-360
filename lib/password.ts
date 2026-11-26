@@ -31,4 +31,12 @@ export function validateNewPassword(password: string) {
   return null;
 }
 
+/** Consumed hashes cannot sign in, but must still prevent choosing the temporary password again. */
+export function matchesPreviousPassword(password: string, account: { salt: string; hash: string }) {
+  return verifyPassword(password, { ...account, hash: account.hash.startsWith('consumed$') ? account.hash.slice('consumed$'.length) : account.hash });
+}
+
 export const temporaryPassword = () => randomBytes(12).toString('base64url');
+
+/** How long an administrator-issued temporary password can be used for the first sign-in. */
+export const TEMP_PASSWORD_HOURS = 72;

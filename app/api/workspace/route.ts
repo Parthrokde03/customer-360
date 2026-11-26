@@ -2,10 +2,15 @@ import { eq, and, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { context, checkOrigin, failure, HttpError } from '../../../lib/server-workspace';
 import { sql as pg } from '../../../lib/pg-runtime';
-import { hashPassword, temporaryPassword } from '../../../lib/password';
+import { hashPassword, temporaryPassword, TEMP_PASSWORD_HOURS } from '../../../lib/password';
+import { sendInviteEmail } from '../../../lib/delivery';
+import { env } from '../../../lib/pg-runtime';
 import { auditAuth, revokeAllSessions } from '../../../lib/auth-audit';
 import { workspaceMembers, workspaceInvites, userPreferences, audit } from '../../../db/schema';
-const memberInput=z.object({email:z.string().email().transform(v=>v.toLowerCase()),name:z.string().trim().min(1).max(200),role:z.enum(['admin','ceo','function_head','relationship_owner','action_owner']),functions:z.array(z.string()).max(50),customers:z.array(z.string()).max(1000),active:z.boolean()});
+// Client requirement 5H: function heads see their functions, relationship owners their customers.
+// A scoped role with no scope would see nothing, so require one.
+const memberInput=z.object({email:z.string().email().transform(v=>v.toLowerCase()),name:z.string().trim().min(1).max(200),role:z.enum(['admin','ceo','function_head','relationship_owner','action_owner']),functions:z.array(z.string().trim().min(1).max(100)).max(50),customers:z.array(z.string().trim().min(1).max(200)).max(1000),active:z.boolean()})
+  .refine(m=>m.role!=='function_head'||!m.active||m.functions.length>0,{message:'Choose at least one function for a function head.'});
 export async function GET() {
   try {
     const {db,member,workspace}=await context();
@@ -15,7 +20,15 @@ export async function GET() {
     const [prefs]=await db.select().from(userPreferences).where(eq(userPreferences.id,`${workspace}:${member.email}`));
     // Action owners only need their own entry; others see active colleagues for owner pickers.
     const listed=member.role==='action_owner'?members.filter(m=>m.email===member.email):members.filter(m=>member.role==='admin'||m.active);
-    return Response.json({member,members:listed.map(m=>({...m,functions:JSON.parse(m.functions),customers:JSON.parse(m.customers)})),invitations:invitations.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace})),pending:pending.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace})),preferences:prefs?JSON.parse(prefs.data):null},{headers:{'Cache-Control':'no-store'}});
+    // Admins see where each person is in onboarding: no sign-in yet, waiting for first sign-in, expired, or set up.
+    const status=new Map<string,string>();
+    if(member.role==='admin'){
+      const emails=[...listed.map(m=>m.email),...pending.map(i=>i.email)];
+      if(emails.length) for(const a of await pg()`select email,must_change_password,temp_password_expires_at from web_accounts where email in ${pg()(emails)}`)
+        status.set(a.email,!a.must_change_password?'ready':a.temp_password_expires_at&&new Date(a.temp_password_expires_at)<=new Date()?'expired':'awaiting');
+    }
+    const signIn=(email:string)=>member.role==='admin'?(status.get(email)||'none'):undefined;
+    return Response.json({member,members:listed.map(m=>({...m,signIn:signIn(m.email),functions:JSON.parse(m.functions),customers:JSON.parse(m.customers)})),invitations:invitations.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace})),pending:pending.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace,signIn:signIn(i.email)})),preferences:prefs?JSON.parse(prefs.data):null},{headers:{'Cache-Control':'no-store'}});
   }catch(e){return failure(e);}
 }
 export async function POST(req:Request) {
@@ -37,10 +50,14 @@ export async function POST(req:Request) {
       if(!target&&!invite) throw new HttpError(404,'Invite this person to the workspace first.');
       const name=target?.name||JSON.parse(invite!.data).name||email;
       const password=temporaryPassword();const {salt,hash}=await hashPassword(password);
-      await pg()`insert into web_accounts(email,name,salt,hash) values(${email},${name},${salt},${hash}) on conflict(email) do update set salt=excluded.salt,hash=excluded.hash`;
+      // The temporary password is single-use: the account must set its own password before anything else works.
+      await pg()`insert into web_accounts(email,name,salt,hash,must_change_password,temp_password_expires_at) values(${email},${name},${salt},${hash},true,now()+make_interval(hours=>${TEMP_PASSWORD_HOURS})) on conflict(email) do update set salt=excluded.salt,hash=excluded.hash,must_change_password=true,temp_password_expires_at=excluded.temp_password_expires_at`;
       await revokeAllSessions(email);
       await auditAuth(email,'password-reset-by-admin',{by:member.email});
-      return Response.json({ok:true,email,temporaryPassword:password},{headers:{'Cache-Control':'no-store'}});
+      let emailed=false;
+      try { emailed=await sendInviteEmail(email,name,password,TEMP_PASSWORD_HOURS,member.name||member.email,env); }
+      catch(e){ console.error('Invite email failed',e instanceof Error?e.message:e); }
+      return Response.json({ok:true,email,emailed,expiresInHours:TEMP_PASSWORD_HOURS,temporaryPassword:emailed?undefined:password},{headers:{'Cache-Control':'no-store'}});
     } else if(body.operation==='accept') {
       const [invite]=await db.select().from(workspaceInvites).where(and(eq(workspaceInvites.id,String(body.id)),eq(workspaceInvites.email,member.email)));
       if(!invite) throw new HttpError(404,'Invitation not found.');
@@ -60,5 +77,5 @@ export async function POST(req:Request) {
       }
     }
     return Response.json({ok:true});
-  }catch(e){if(e instanceof z.ZodError)return Response.json({error:'Invalid workspace settings.'},{status:400});return failure(e);}
+  }catch(e){if(e instanceof z.ZodError)return Response.json({error:e.issues.find(i=>i.code==='custom')?.message||'Invalid workspace settings.'},{status:400});return failure(e);}
 }

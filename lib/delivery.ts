@@ -28,3 +28,31 @@ ${config.APP_URL}`:text,messageId:`<${id.replace(/[^A-Za-z0-9._-]/g,'.')}@custom
   if(result.data?.status!=='ok'||!result.data.id)throw Error('Push provider rejected the notification.');
   return {status:'accepted' as const,providerId:result.data.id};
 }
+
+/** Sends a new member their sign-in details. Returns false when no email provider is configured. */
+export async function sendInviteEmail(to:string,name:string,temporaryPassword:string,hours:number,invitedBy:string,config:DeliveryConfig,request:typeof fetch=fetch) {
+  if(!emailConfigured(config)) return false;
+  const subject='Your Customer 360 account';
+  const text=`Hello ${name},
+
+${invitedBy} has given you access to Customer 360 (Welspun GCC).
+
+Sign in at: ${config.APP_URL||'your Customer 360 address'}
+Email: ${to}
+Temporary password: ${temporaryPassword}
+
+This temporary password works once and expires in ${hours} hours. After signing in you will be asked to choose your own password.
+
+If you were not expecting this email, you can ignore it.`;
+  if(!config.EMAIL_API_KEY) {
+    const {createTransport}=await import('nodemailer');
+    const port=Number(config.SMTP_PORT)||465;
+    const transport=createTransport({host:config.SMTP_HOST,port,secure:port===465,auth:{user:config.SMTP_USER,pass:config.SMTP_PASS},connectionTimeout:15000,greetingTimeout:15000,socketTimeout:15000});
+    const info=await transport.sendMail({from:config.EMAIL_FROM,to,subject,text});
+    if(!info.accepted?.length)throw Error('Email server did not accept the message.');
+    return true;
+  }
+  const r=await request('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${config.EMAIL_API_KEY}`,'Content-Type':'application/json'},body:JSON.stringify({from:config.EMAIL_FROM,to:[to],subject,text}),signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw Error(`Email provider returned ${r.status}`);
+  return true;
+}
