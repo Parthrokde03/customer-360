@@ -23,6 +23,7 @@ export default async function Page({ searchParams }: {
           <form method="post" action="/signin-with-chatgpt" className="login-form">
             
             {params.login === 'invalid' && <p role="alert" className="login-error">The email or password is incorrect. Try again.</p>}
+            {params.login === 'locked' && <p role="alert" className="login-error">Too many sign-in attempts. Wait 15 minutes and try again.</p>}
             {params.loggedOut === '1' && <p role="status">You’ve signed out.</p>}
             <label className="form-label">
               Email address

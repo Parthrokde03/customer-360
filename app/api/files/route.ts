@@ -7,9 +7,9 @@ export async function POST(req:Request) {
   try {
     checkOrigin(req);const ctx=await context();
     if(!env.BUCKET) throw new HttpError(503,'Secure file storage is not configured.');
-    if(Number(req.headers.get('content-length'))>5*1024*1024+10000)throw new HttpError(413,'Maximum file size is 5 MB.');
+    if(Number(req.headers.get('content-length'))>4*1024*1024+10000)throw new HttpError(413,'Maximum file size is 4 MB.');
     const fd=await req.formData();const file=fd.get('file');const recordId=String(fd.get('recordId')||'');
-    if(!(file instanceof File)||file.size>5*1024*1024||!file.size)throw new HttpError(400,'Choose a file up to 5 MB.');
+    if(!(file instanceof File)||file.size>4*1024*1024||!file.size)throw new HttpError(400,'Choose a file up to 4 MB.');
     const {all}=await authorizedRecords(ctx);const record=all.find(r=>r.id===recordId);
     if(!record||!canWrite(ctx.member,record,all.find(r=>r.id===record.customerId)))throw new HttpError(403,'Save an authorized record before attaching evidence.');
     const bytes=new Uint8Array(await file.arrayBuffer());

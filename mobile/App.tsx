@@ -106,7 +106,7 @@ function Workspace(){
   if(uploading)return;setUploading(true);
   try{
    const picked=await pickFile(source);if(!picked)return;
-   if((picked.size||0)>5*1024*1024)throw Error('Choose a file smaller than 5 MB.');
+   if((picked.size||0)>4*1024*1024)throw Error('Choose a file smaller than 4 MB.');
    const suffix=picked.name.toLowerCase().split('.').pop();
    const mime=picked.mimeType?.replace('image/jpg','image/jpeg')||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',pdf:'application/pdf'} as Record<string,string>)[suffix||''];
    if(!['application/pdf','image/png','image/jpeg'].includes(mime))throw Error('Choose a JPEG, PNG or PDF file.');

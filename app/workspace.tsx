@@ -298,7 +298,7 @@ function AttachmentUploader({
       if(attachments.length+files.length>10)throw Error('Maximum 10 attachments per record.');
       const read:Attachment[]=[];
       for(const file of Array.from(files)) {
-        if(file.size>5*1024*1024)throw Error('Maximum file size is 5 MB.');
+        if(file.size>4*1024*1024)throw Error('Maximum file size is 4 MB.');
         if(sample){read.push(await readFileAsDataUrl(file));continue;}
         if(!recordId)throw Error('Save this record first, then reopen it to attach evidence.');
         const data=new FormData();data.set('file',file);data.set('recordId',recordId);

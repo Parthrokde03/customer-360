@@ -9,7 +9,7 @@ export async function GET() {
     const members=await db.select().from(workspaceMembers).where(eq(workspaceMembers.workspace,workspace));
     const invitations=await db.select().from(workspaceInvites).where(eq(workspaceInvites.email,member.email));
     const [prefs]=await db.select().from(userPreferences).where(eq(userPreferences.id,`${workspace}:${member.email}`));
-    return Response.json({member,members:members.filter(m=>member.role==='admin'||m.active).map(m=>({...m,functions:JSON.parse(m.functions),customers:JSON.parse(m.customers)})),invitations:invitations.map(i=>({id:i.id,...JSON.parse(i.data)})),preferences:prefs?JSON.parse(prefs.data):null},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({member,members:members.filter(m=>member.role==='admin'||m.active).map(m=>({...m,functions:JSON.parse(m.functions),customers:JSON.parse(m.customers)})),invitations:invitations.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace})),preferences:prefs?JSON.parse(prefs.data):null},{headers:{'Cache-Control':'no-store'}});
   }catch(e){return failure(e);}
 }
 export async function POST(req:Request) {

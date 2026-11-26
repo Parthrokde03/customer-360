@@ -1,6 +1,6 @@
 import { getChatGPTUser } from '../app/chatgpt-auth';
 import { getDb } from '../db';
-import { workspaceMembers, records, deviceSessions } from '../db/schema';
+import { workspaceMembers, workspaceInvites, records, deviceSessions } from '../db/schema';
 import { headers } from 'next/headers';
 import { tokenHash } from './device-auth';
 import { eq } from 'drizzle-orm';
@@ -21,9 +21,19 @@ export async function context() {
   }
   if (!user) throw new HttpError(401,'Sign in required.');
   const db = getDb(); const email = user.email.toLowerCase();
-  // No implicit company-wide access: an admin must explicitly grant membership.
-  if(!deviceWorkspace) await db.insert(workspaceMembers).values({email,workspace:user.userId,name:user.displayName,role:'admin'}).onConflictDoNothing();
-  const [row] = await db.select().from(workspaceMembers).where(eq(workspaceMembers.email,email));
+  // No implicit access: an admin must invite the user. A signed-in user with no
+  // membership joins the workspace that invited them (oldest invitation first).
+  let [row] = await db.select().from(workspaceMembers).where(eq(workspaceMembers.email,email));
+  if(!row && !deviceWorkspace) {
+    const [invite] = await db.select().from(workspaceInvites).where(eq(workspaceInvites.email,email)).limit(1);
+    if(!invite) throw new HttpError(403,'Your account has not been added to a workspace yet. Ask your administrator for an invitation.');
+    const data = JSON.parse(invite.data);
+    await db.batch([
+      db.insert(workspaceMembers).values({email,workspace:invite.workspace,name:data.name||user.displayName,role:data.role,functions:JSON.stringify(data.functions||[]),customers:JSON.stringify(data.customers||[]),active:true}).onConflictDoNothing(),
+      db.delete(workspaceInvites).where(eq(workspaceInvites.id,invite.id)),
+    ]);
+    [row] = await db.select().from(workspaceMembers).where(eq(workspaceMembers.email,email));
+  }
   if (!row?.active) throw new HttpError(403,'Workspace membership is disabled.');
   if(deviceWorkspace&&deviceWorkspace!==row.workspace) throw new HttpError(401,'Workspace changed. Connect this device again.');
   const member:Membership = {...row,role:row.role as Membership['role'],functions:JSON.parse(row.functions),customers:JSON.parse(row.customers)};

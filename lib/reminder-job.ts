@@ -2,16 +2,29 @@ import { canRead, type Membership } from './policy';
 import { reminders } from './reminders';
 import { deliver, type DeliveryConfig } from './delivery';
 import type { RecordItem } from '../db/schema';
+import { domainWrites } from './domain-storage';
 export async function runReminderJob(db:D1Database,config:DeliveryConfig={},workspace?:string,now=new Date()) {
   const at=now.toISOString(),today=now.toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
   const memberships=await db.prepare(`SELECT * FROM workspace_members WHERE active=true ${workspace?'AND workspace=?':''}`).bind(...(workspace?[workspace]:[])).all<{email:string;name:string;workspace:string;role:Membership['role'];functions:string;customers:string;active:number}>();
-  let events=0,accepted=0;
+  let events=0,accepted=0,delayed=0;const failures:string[]=[];
   const grouped=new Map<string,typeof memberships.results>();
   for(const m of memberships.results)grouped.set(m.workspace,[...(grouped.get(m.workspace)||[]),m]);
   for(const [scope,members] of grouped) {
     try {
       const result=await db.prepare('SELECT id,kind,data,updated_at FROM records WHERE workspace=?').bind(scope).all<{id:string;kind:string;data:string;updated_at:string}>();
       const all:RecordItem[]=result.results.map(r=>({...JSON.parse(r.data),id:r.id,kind:r.kind,version:r.updated_at}));
+      // Commitments past their due date move to Delayed so dashboards and search agree with alerts.
+      for(const r of all) {
+        if(r.kind!=='action'||!r.due||r.due>=today||(r.status!=='Open'&&r.status!=='In Progress'))continue;
+        const {id:_id,kind:_kind,version,...data}=r;
+        const next={...data,status:'Delayed'};
+        const changed=await db.batch([
+          db.prepare('UPDATE records SET data=?,updated_at=? WHERE id=? AND workspace=? AND updated_at=?').bind(JSON.stringify(next),at,r.id,scope,version),
+          db.prepare('INSERT INTO audit (id,workspace,actor,record_id,operation,details,at) SELECT ?,?,?,?,?,?,? WHERE changes()>0').bind(crypto.randomUUID(),scope,'system:reminder-job',r.id,'update',JSON.stringify({before:{status:r.status},after:{status:'Delayed'},reason:'Due date passed'}),at),
+          ...domainWrites(db,{...next,id:r.id,kind:'action'} as RecordItem,scope,at),
+        ]);
+        if(changed[0].meta.changes>0){r.status='Delayed';r.version=at;delayed++;}
+      }
       const customerMap=new Map(all.filter(r=>r.kind==='customer').map(r=>[r.id,r]));
       for(const m of members) {
         const member:Membership={...m,active:true,functions:JSON.parse(m.functions),customers:JSON.parse(m.customers)};
@@ -45,9 +58,9 @@ export async function runReminderJob(db:D1Database,config:DeliveryConfig={},work
         }
       }
       await db.prepare('INSERT INTO workspace_jobs (workspace,last_run_at,last_error) VALUES (?,?,NULL) ON CONFLICT(workspace) DO UPDATE SET last_run_at=excluded.last_run_at,last_error=NULL').bind(scope,at).run();
-    }catch(error){await db.prepare('INSERT INTO workspace_jobs (workspace,last_run_at,last_error) VALUES (?,?,?) ON CONFLICT(workspace) DO UPDATE SET last_error=excluded.last_error').bind(scope,at,(error as Error).message.slice(0,250)).run();throw error;}
+    }catch(error){await db.prepare('INSERT INTO workspace_jobs (workspace,last_run_at,last_error) VALUES (?,?,?) ON CONFLICT(workspace) DO UPDATE SET last_error=excluded.last_error').bind(scope,at,(error as Error).message.slice(0,250)).run().catch(()=>{});failures.push(scope);}
   }
   // A crashed send has unknown delivery state. Do not automatically duplicate it.
   await db.prepare("UPDATE delivery_outbox SET status='review_required',last_error='Delivery interrupted; verify provider before retrying.' WHERE status='sending' AND next_attempt_at<?").bind(at).run();
-  return {workspaces:grouped.size,events,accepted};
+  return {workspaces:grouped.size,events,accepted,delayed,failed:failures.length};
 }
