@@ -434,6 +434,16 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [sample, setSample] = useState(!signedIn);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [adminTab, setAdminTab] = useState<'team' | 'alerts' | 'system'>('team');
+  const [channels, setChannels] = useState<{ email: boolean; push: boolean }>({ email: false, push: false });
+  const saveChannels = async (next: { email: boolean; push: boolean }) => {
+    setChannels(next);
+    if (!signedIn) return;
+    try {
+      const r = await fetch('/api/workspace', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation: 'preferences', data: { channels: next } }) });
+      if (!r.ok) setToast('Could not save your email preference. Please retry.');
+    } catch { setToast('Could not save your email preference. Check your connection and retry.'); }
+  };
   const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
   const [loadError, setLoadError] = useState('');
   const [serverAlerts,setServerAlerts]=useState<ReturnType<typeof reminders>>([]);
@@ -554,10 +564,10 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   // Persisted membership and per-user notification state.
   const refreshWorkspace = useCallback(async () => {
     if (!signedIn) return;
-    const res=await fetch('/api/workspace'); const data=await res.json() as {error?:string;members:Membership[];member:Membership;preferences?:{read:string[];prefs:Record<string,boolean>}};
+    const res=await fetch('/api/workspace'); const data=await res.json() as {error?:string;members:Membership[];member:Membership;preferences?:{read:string[];prefs:Record<string,boolean>;channels?:{email:boolean;push:boolean}}};
     if(!res.ok) throw Error(data.error);
     setMembers(data.members); setMember(data.member);
-    if(data.preferences){setReadNotifications(new Set(data.preferences.read));setNotifyPrefs(data.preferences.prefs);}
+    if(data.preferences){setReadNotifications(new Set(data.preferences.read||[]));if(data.preferences.prefs)setNotifyPrefs(data.preferences.prefs);setChannels(data.preferences.channels||{email:false,push:false});}
   },[signedIn]);
   useEffect(()=>{refreshWorkspace().catch(e=>setToast(e.message));},[refreshWorkspace]);
   useEffect(() => {
@@ -2934,166 +2944,70 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       <div className="page-header-row">
                         <div>
                           <h1>Administration</h1>
-                          <p>Manage your workspace, data, and preferences.</p>
+                          <p>Members, your alerts and system status.</p>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <section className="card admin-card">
-                    <WorkspaceAccess signedIn={signedIn} onChange={refreshWorkspace} />
-                    {signedIn&&<DeviceAccess />}
-                    {member?.role==='admin'&&<JobStatus />}
-                    <h2>Governed Customer Workspace</h2>
-                    <p>
-                      Records are shared with explicitly authorized workspace members. Every create and update 
-                      is recorded in the server audit log for compliance and accountability.
-                    </p>
+                  <div className="admin-tabs" role="tablist" aria-label="Administration sections">
+                    {([['team', 'Team & access'], ['alerts', 'My alerts'], ...(member?.role === 'admin' || !signedIn ? [['system', 'System']] : [])] as [typeof adminTab, string][]).map(([key, label]) => (
+                      <button key={key} role="tab" aria-selected={adminTab === key} className={adminTab === key ? 'active' : ''} onClick={() => setAdminTab(key)}>{label}</button>
+                    ))}
+                  </div>
 
-                    <div className="admin-section">
-                      <h3>Access Model</h3>
-                      <p>
-                        Administrators grant membership. Function heads see assigned functions, relationship owners see assigned customers, and action owners see their commitments. Restricted records require an explicit grant.
-                      </p>
-                    </div>
+                  {adminTab === 'team' && (
+                    <>
+                      <WorkspaceAccess signedIn={signedIn} onChange={refreshWorkspace} />
+                      <details className="role-guide">
+                        <summary>What can each role see?</summary>
+                        <table>
+                          <tbody>
+                            <tr><th>Administrator</th><td>Everything, plus inviting and managing members</td></tr>
+                            <tr><th>GCC leadership</th><td>All customers, feedback, actions and analytics</td></tr>
+                            <tr><th>Function head</th><td>Customers in their functions (or assigned to them)</td></tr>
+                            <tr><th>Relationship owner</th><td>Customers they own (or assigned to them)</td></tr>
+                            <tr><th>Action owner</th><td>Only the actions assigned to them</td></tr>
+                          </tbody>
+                        </table>
+                        <p>Records marked <strong>Restricted</strong> are visible only to their creator and the people listed on them.</p>
+                      </details>
+                    </>
+                  )}
 
-                    <div className="admin-section">
-                      <h3>Role-Based Access Control</h3>
-                      <p>Access levels define what each user role can see and do in the system.</p>
-                      <div className="rbac-roles">
-                        <div className="rbac-role">
-                          <div className="rbac-role-header">
-                            <span className="rbac-role-icon ceo"><ShieldCheck size={16} /></span>
-                            <div>
-                              <strong>CEO / GCC Leadership</strong>
-                              <small>Full visibility across all customers and functions</small>
-                            </div>
-                          </div>
-                          <div className="rbac-permissions">
-                            <span className="rbac-perm granted">View all customers</span>
-                            <span className="rbac-perm granted">View all feedback</span>
-                            <span className="rbac-perm granted">View all actions</span>
-                            <span className="rbac-perm granted">View analytics</span>
-                            <span className="rbac-perm granted">Manage escalations</span>
-                          </div>
-                        </div>
-                        <div className="rbac-role">
-                          <div className="rbac-role-header">
-                            <span className="rbac-role-icon function"><Users size={16} /></span>
-                            <div>
-                              <strong>Function Head</strong>
-                              <small>Visibility for their function and assigned customers</small>
-                            </div>
-                          </div>
-                          <div className="rbac-permissions">
-                            <span className="rbac-perm granted">View function customers</span>
-                            <span className="rbac-perm granted">View function feedback</span>
-                            <span className="rbac-perm granted">Manage function actions</span>
-                            <span className="rbac-perm limited">Limited analytics</span>
-                            <span className="rbac-perm granted">Escalate issues</span>
-                          </div>
-                        </div>
-                        <div className="rbac-role">
-                          <div className="rbac-role-header">
-                            <span className="rbac-role-icon owner"><User size={16} /></span>
-                            <div>
-                              <strong>Relationship Owner</strong>
-                              <small>Customer-specific visibility</small>
-                            </div>
-                          </div>
-                          <div className="rbac-permissions">
-                            <span className="rbac-perm granted">View assigned customers</span>
-                            <span className="rbac-perm granted">Capture feedback</span>
-                            <span className="rbac-perm granted">Manage own actions</span>
-                            <span className="rbac-perm limited">Customer analytics only</span>
-                            <span className="rbac-perm granted">Escalate issues</span>
-                          </div>
-                        </div>
-                        <div className="rbac-role">
-                          <div className="rbac-role-header">
-                            <span className="rbac-role-icon action"><ListTodo size={16} /></span>
-                            <div>
-                              <strong>Action Owner</strong>
-                              <small>Assigned action visibility only</small>
-                            </div>
-                          </div>
-                          <div className="rbac-permissions">
-                            <span className="rbac-perm limited">View related customer</span>
-                            <span className="rbac-perm denied">No feedback access</span>
-                            <span className="rbac-perm granted">Update assigned actions</span>
-                            <span className="rbac-perm denied">No analytics</span>
-                            <span className="rbac-perm denied">Cannot escalate</span>
-                          </div>
-                        </div>
-                        <div className="rbac-role">
-                          <div className="rbac-role-header">
-                            <span className="rbac-role-icon admin"><Settings size={16} /></span>
-                            <div>
-                              <strong>System Admin</strong>
-                              <small>Master data and system configuration</small>
-                            </div>
-                          </div>
-                          <div className="rbac-permissions">
-                            <span className="rbac-perm granted">Manage users</span>
-                            <span className="rbac-perm granted">Manage master data</span>
-                            <span className="rbac-perm granted">Configure system</span>
-                            <span className="rbac-perm granted">View audit logs</span>
-                            <span className="rbac-perm granted">Manage roles</span>
-                          </div>
-                        </div>
-                      </div>
-                      <p className="rbac-note">
-                        <ShieldCheck size={12} /> Roles and restricted-record access are enforced by the server.
-                      </p>
-                    </div>
-
-                    <div className="admin-section">
-                      <h3>Master Data Management</h3>
-                      <div className="admin-actions">
-                        <button className="btn-secondary" onClick={() => navigateTo('Customer 360°')}>
-                          <Building2 size={16} /> Manage Customers
-                        </button>
-                        <button className="btn-secondary" onClick={() => navigateTo('Action Tracker')}>
-                          <ListTodo size={16} /> Manage Actions
-                        </button>
-                        <button className="btn-secondary" onClick={() => navigateTo('Feedback Hub')}>
-                          <MessageSquareText size={16} /> Manage Feedback
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="admin-section">
-                      <h3>Notification Preferences</h3>
-                      <p>Choose which alerts appear in your notifications feed.</p>
-                      <div className="notify-prefs">
+                  {adminTab === 'alerts' && (
+                    <section className="settings-card">
+                      <h3>Alerts in the app</h3>
+                      <p className="settings-sub">Choose what appears under the bell.</p>
+                      <div className="switch-list">
                         {([
-                          ['overdue', 'Overdue commitments'],
-                          ['meetings', 'Upcoming meetings (next 3 days)'],
-                          ['critical', 'Critical feedback alerts'],
+                          ['overdue', 'Overdue and due-soon commitments'],
+                          ['meetings', 'Upcoming meetings and missing post-meeting feedback'],
+                          ['critical', 'Critical customer feedback'],
                           ['escalations', 'Open escalations'],
                         ] as const).map(([key, label]) => (
-                          <label key={key} className="notify-pref-row">
+                          <label key={key} className="switch-row">
                             <span>{label}</span>
-                            <input
-                              type="checkbox"
-                              checked={notifyPrefs[key]}
-                              onChange={e =>
-                                setNotifyPrefs(prev => {const next={ ...prev, [key]: e.target.checked }; void savePreferences(readNotifications,next); return next;})
-                              }
-                            />
+                            <input type="checkbox" role="switch" className="switch" checked={notifyPrefs[key]} onChange={e => setNotifyPrefs(prev => { const next = { ...prev, [key]: e.target.checked }; void savePreferences(readNotifications, next); return next; })} />
                           </label>
                         ))}
                       </div>
-                    </div>
-
-                    {signedIn && (
-                      <div className="admin-section">
-                        <h3>Account</h3>
-                        <p>Signed in as {userEmail}</p>
-                        <SignOut localLogin={localLogin} />
+                      <h3 className="settings-gap">Email</h3>
+                      <div className="switch-list">
+                        <label className="switch-row">
+                          <span>Also email me a daily reminder for the alerts above{userEmail ? <small>Sent to {userEmail}</small> : null}</span>
+                          <input type="checkbox" role="switch" className="switch" checked={channels.email} onChange={e => void saveChannels({ ...channels, email: e.target.checked })} />
+                        </label>
                       </div>
-                    )}
-                  </section>
+                    </section>
+                  )}
+
+                  {adminTab === 'system' && (
+                    <>
+                      {signedIn ? <JobStatus /> : <section className="settings-card"><h3>Reminder service</h3><p className="settings-sub">Sign in as an administrator to see reminder and email status.</p></section>}
+                      {signedIn && <DeviceAccess />}
+                    </>
+                  )}
                 </>
               )}
 

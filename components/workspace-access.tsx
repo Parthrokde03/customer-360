@@ -93,7 +93,7 @@ export function WorkspaceAccess({ signedIn, onChange }: { signedIn: boolean; onC
     <section className="admin-section team-panel" aria-labelledby="team-title">
       <header className="team-head">
         <div>
-          <h3 id="team-title">Team &amp; access</h3>
+          <h3 id="team-title">Members</h3>
           <p className="team-muted">{state.members.filter(m => m.active).length} active member{state.members.filter(m => m.active).length === 1 ? '' : 's'}{state.pending?.length ? ` · ${state.pending.length} pending invitation${state.pending.length === 1 ? '' : 's'}` : ''}</p>
         </div>
         {isAdmin && !inviteOpen && <button className="btn-primary" onClick={() => setInviteOpen(true)}><UserPlus size={16} /> Invite member</button>}
