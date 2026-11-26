@@ -58,6 +58,14 @@ const formatDate = (dateStr?: string) => {
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
+async function apiJson<T = any>(res: Response): Promise<T> {
+  const type = res.headers.get('content-type') || '';
+  if (!type.includes('application/json')) throw Error(`Server returned an unexpected response (status ${res.status})`);
+  return await res.json() as T;
+}
+
+const isValidDate = (dateStr?: string) => !!dateStr && !Number.isNaN(new Date(dateStr).getTime());
+
 const formatShortDate = (dateStr?: string) => {
   if (!dateStr) return '';
   return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
@@ -302,7 +310,7 @@ function AttachmentUploader({
         if(sample){read.push(await readFileAsDataUrl(file));continue;}
         if(!recordId)throw Error('Save this record first, then reopen it to attach evidence.');
         const data=new FormData();data.set('file',file);data.set('recordId',recordId);
-        const res=await fetch('/api/files',{method:'POST',body:data});const result=await res.json() as Attachment & {error?:string};
+        const res=await fetch('/api/files',{method:'POST',body:data});const result=await apiJson<Attachment & {error?:string}>(res);
         if(!res.ok)throw Error(result.error);read.push(result);
       }
       onChange([...attachments,...read]);
@@ -384,7 +392,8 @@ function AttachmentList({ attachments }: { attachments?: unknown }) {
 function SignOut({ localLogin }: { localLogin: boolean }) {
   if (localLogin) {
     return (
-      <form action="/signout-with-chatgpt" method="post">
+      <form action="/signout-with-chatgpt" method="post" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <a className="signout-link" href="/account" style={{ color: 'var(--ink-muted, inherit)' }}>Password</a>
         <button type="submit" className="signout-link">Sign out</button>
       </form>
     );
@@ -414,6 +423,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [edit, setEdit] = useState<RecordItem | null>(null);
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
+  const [archiveTarget, setArchiveTarget] = useState<RecordItem | null>(null);
   const [loaded, setLoaded] = useState(!signedIn);
   const [board, setBoard] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -554,8 +564,12 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   }, []);
   const savePreferences = async (read:Set<string>, prefs:Record<string,boolean>) => {
     if(!signedIn) return;
-    const r=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'preferences',data:{read:[...read],prefs}})});
-    if(!r.ok) setToast('Could not save notification preferences. Please retry.');
+    try {
+      const r=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'preferences',data:{read:[...read],prefs}})});
+      if(!r.ok) setToast('Could not save notification preferences. Please retry.');
+    } catch {
+      setToast('Could not save notification preferences. Check your connection and retry.');
+    }
   };
   // Effects
   useEffect(() => {
@@ -777,7 +791,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: edit?.id || undefined, version:edit?.version, kind: modal, data }),
         });
-        result = await res.json();
+        result = await apiJson<RecordItem>(res);
         if (!res.ok) throw Error(String((result as any).error));
         setToast('Successfully saved to your workspace');
       }
@@ -792,14 +806,43 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
     }
   }, [edit, modal, sample, selected, modalStakeholders, modalParticipants, modalAttachments, member, members,rows,gccLeaders]);
 
+  // Archive (soft-delete) a record; server hides archived records from GET.
+  const archiveRecord = useCallback(async (record: RecordItem) => {
+    setBusy(true);
+    try {
+      if (sample) {
+        setRows(old => old.filter(r => r.id !== record.id));
+      } else {
+        const res = await fetch('/api/records', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ operation: 'archive', id: record.id, version: record.version }),
+        });
+        const result = await apiJson<{ error?: string }>(res);
+        if (!res.ok) throw Error(result.error || 'Could not archive this record.');
+        const data = await fetch('/api/records');
+        if (!data.ok) throw Error('Archived; refresh to reload records.');
+        setRows(await apiJson<RecordItem[]>(data));
+      }
+      if (record.kind === 'customer' && selected === record.id) setSelected(null);
+      setArchiveTarget(null);
+      setModal(null);
+      setToast('Record archived');
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, [sample, selected]);
+
   // Seed demo data
   const seedDemoData = useCallback(async () => {
     setBusy(true);
     try {
       const response=await fetch('/api/seed',{method:'POST'});
-      const result=await response.json() as {error?:string}; if(!response.ok) throw Error(result.error);
+      const result=await apiJson<{error?:string}>(response); if(!response.ok) throw Error(result.error);
       const data=await fetch('/api/records'); if(!data.ok) throw Error('Import finished; refresh to load records.');
-      setRows(await data.json()); setSample(false);
+      setRows(await apiJson<RecordItem[]>(data)); setSample(false);
       setToast('Demo workspace created with fictional data');
     } catch (e) {
       setToast((e as Error).message);
@@ -818,11 +861,11 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         <thead>
           <tr>
             <th>Customer / Business Unit</th>
-            <th>Relationship Owner</th>
-            <th>Function</th>
+            <th className="col-owner">Relationship Owner</th>
+            <th className="col-function">Function</th>
             <th>Sentiment</th>
             <th>Open Actions</th>
-            <th>Last Interaction</th>
+            <th className="col-last">Last Interaction</th>
             <th></th>
           </tr>
         </thead>
@@ -838,13 +881,13 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   </div>
                 </div>
               </td>
-              <td>
+              <td className="col-owner">
                 <div className="owner-cell">
                   <Avatar name={c.owner || ''} size="xs" variant={i + 1} />
                   <span>{c.owner}</span>
                 </div>
               </td>
-              <td><span className="function-badge">{c.function}</span></td>
+              <td className="col-function"><span className="function-badge">{c.function}</span></td>
               <td><Badge value={c.sentiment} /></td>
               <td>
                 <span className="action-count">
@@ -856,7 +899,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   )}
                 </span>
               </td>
-              <td><span className="date-text">{getRelativeTime(c.lastInteraction as string)}</span></td>
+              <td className="col-last"><span className="date-text">{getRelativeTime(c.lastInteraction as string)}</span></td>
               <td><ArrowUpRight size={16} className="row-arrow" /></td>
             </tr>
           ))}
@@ -1094,7 +1137,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               </div>
               {Array.isArray(m.participants) && (m.participants as string[]).length > 0 && (
                 <div className="meeting-participants">
-                  <span className="meeting-participants-avatars">
+                  <span className="meeting-participants-avatars" aria-hidden="true">
                     {(m.participants as string[]).slice(0, 4).map((p, pi) => (
                       <span key={pi} title={p}><Avatar name={p} size="xs" variant={pi} /></span>
                     ))}
@@ -1252,6 +1295,17 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             <button className="btn-primary" onClick={() => setTab('Brief')}>
               <FileText size={16} /> Prepare Brief
             </button>
+            {archiveTarget?.id === selectedCustomer.id ? (
+              <span className="archive-confirm" role="group" aria-label="Confirm archive">
+                <span>Archive this customer?</span>
+                <button type="button" className="btn-secondary danger" disabled={busy} onClick={() => void archiveRecord(selectedCustomer)}>{busy ? 'Archiving...' : 'Confirm'}</button>
+                <button type="button" className="btn-secondary" disabled={busy} onClick={() => setArchiveTarget(null)}>Cancel</button>
+              </span>
+            ) : (
+              <button type="button" className="btn-secondary danger" onClick={() => setArchiveTarget(selectedCustomer)}>
+                <X size={16} /> Archive
+              </button>
+            )}
           </div>
         </div>
 
@@ -1608,7 +1662,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                           <div className="brief-item-meta">
                             <PriorityBadge priority={a.priority} />
                             <span className={overdue(a) ? 'overdue-text' : ''}>
-                              {overdue(a) ? 'Overdue since' : 'Due'}: {formatShortDate(a.due)}
+                              {isValidDate(a.due) ? `${overdue(a) ? 'Overdue since' : 'Due'}: ${formatShortDate(a.due)}` : 'No due date'}
                             </span>
                           </div>
                         </div>
@@ -1917,8 +1971,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       label="Positive Feedback"
                       value={`${metrics.positiveRate}%`}
                       icon={Activity}
-                      trend={metrics.positiveRate >= 50 ? 'up' : 'down'}
-                      trendLabel="of all feedback"
+                      trend={metrics.positiveRate === 0 ? 'neutral' : metrics.positiveRate >= 50 ? 'up' : 'down'}
+                      trendLabel={metrics.positiveRate === 0 ? 'No positive feedback yet' : 'of all feedback'}
                       status={metrics.positiveRate >= 60 ? 'success' : 'default'}
                       onClick={() => { navigateTo('Feedback Hub'); setFilter('Positive'); }}
                     />
@@ -2038,6 +2092,14 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                         <h2>On the Horizon</h2>
                         <CalendarDays size={17} />
                       </div>
+                      {upcomingMeetings.length === 0 && (
+                        <div className="widget-empty">
+                          <p>No upcoming meetings scheduled.</p>
+                          <button type="button" className="btn-secondary" onClick={() => openModal('meeting')}>
+                            <CalendarDays size={14} /> Schedule a meeting
+                          </button>
+                        </div>
+                      )}
                       {upcomingMeetings.slice(0, 4).map(m => (
                         <button
                           key={m.id}
@@ -2434,7 +2496,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                             <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8a969a' }} />
                             <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8a969a' }} />
                             <Tooltip />
-                            <Legend />
+                            <Legend formatter={(value: string) => <span className="chart-legend-label">{value}</span>} />
                             <Bar dataKey="Positive" fill="#178b79" radius={[4, 4, 0, 0]} />
                             <Bar dataKey="Concerned" fill="#d7a353" radius={[4, 4, 0, 0]} />
                             <Bar dataKey="Critical" fill="#c07a6e" radius={[4, 4, 0, 0]} />
@@ -3579,6 +3641,17 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     ? 'Preview changes last for this session.'
                     : 'Securely saved to your private workspace.'}
                 </span>
+                {edit?.id && ['action', 'feedback', 'meeting', 'escalation'].includes(modal || '') && (
+                  archiveTarget?.id === edit.id ? (
+                    <span className="archive-confirm" role="group" aria-label="Confirm archive">
+                      <span>Archive this {modal}?</span>
+                      <button type="button" className="btn-secondary danger" disabled={busy} onClick={() => void archiveRecord(edit)}>{busy ? 'Archiving...' : 'Confirm'}</button>
+                      <button type="button" className="btn-secondary" disabled={busy} onClick={() => setArchiveTarget(null)}>Cancel</button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn-secondary danger" disabled={busy} onClick={() => setArchiveTarget(edit)}>Archive</button>
+                  )
+                )}
                 <button className="btn-primary" disabled={busy || (!sample && !loaded)}>
                   {busy ? 'Saving...' : `Save ${modal}`}
                   <ArrowRight size={15} />

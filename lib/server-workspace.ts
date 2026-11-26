@@ -3,7 +3,7 @@ import { getDb } from '../db';
 import { workspaceMembers, workspaceInvites, records, deviceSessions } from '../db/schema';
 import { headers } from 'next/headers';
 import { tokenHash } from './device-auth';
-import { eq } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { canRead, type Membership } from './policy';
 import type { RecordItem } from '../db/schema';
 export class HttpError extends Error { constructor(public status:number, message:string) { super(message); } }
@@ -39,10 +39,21 @@ export async function context() {
   const member:Membership = {...row,role:row.role as Membership['role'],functions:JSON.parse(row.functions),customers:JSON.parse(row.customers)};
   return {db,user,member,workspace:row.workspace,isDevice:!!deviceWorkspace};
 }
-export async function authorizedRecords(ctx:Awaited<ReturnType<typeof context>>) {
+type Ctx=Awaited<ReturnType<typeof context>>;
+const toItem=(r:typeof records.$inferSelect):RecordItem=>({...JSON.parse(r.data),createdAt:r.createdAt,id:r.id,kind:r.kind,version:r.updatedAt});
+/** Loads only the given records (plus their customers) instead of the whole workspace. */
+export async function recordsById(ctx:Ctx,ids:(string|undefined|null)[]) {
+  const wanted=[...new Set(ids.filter((v):v is string=>!!v))];
+  if(!wanted.length) return [] as RecordItem[];
+  const first=(await ctx.db.select().from(records).where(and(eq(records.workspace,ctx.workspace),inArray(records.id,wanted)))).map(toItem);
+  const customers=[...new Set(first.map(r=>r.customerId).filter((v):v is string=>!!v&&!wanted.includes(v)))];
+  const extra=customers.length?(await ctx.db.select().from(records).where(and(eq(records.workspace,ctx.workspace),inArray(records.id,customers)))).map(toItem):[];
+  return [...first,...extra];
+}
+export async function authorizedRecords(ctx:Ctx) {
   const raw = await ctx.db.select().from(records).where(eq(records.workspace,ctx.workspace));
-  const all:RecordItem[] = raw.map(r=>({...JSON.parse(r.data),createdAt:r.createdAt,id:r.id,kind:r.kind,version:r.updatedAt}));
-  const visible = all.filter(r=>canRead(ctx.member,r,all.find(c=>c.id===r.customerId)));
+  const all:RecordItem[] = raw.map(toItem);
+  const visible = all.filter(r=>!r.archived&&canRead(ctx.member,r,all.find(c=>c.id===r.customerId)));
   if(ctx.member.role==='action_owner') {
     for(const id of new Set(visible.map(r=>r.customerId))) {
       const c=all.find(r=>r.id===id && r.kind==='customer');

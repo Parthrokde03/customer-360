@@ -3,7 +3,7 @@ import { domainWrites } from '../../../lib/domain-storage';
 import { records, audit, workspaceMembers, secureFiles, type RecordItem } from '../../../db/schema';
 import { eq, and, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { context, authorizedRecords, checkOrigin, failure, HttpError } from '../../../lib/server-workspace';
+import { context, authorizedRecords, recordsById, checkOrigin, failure, HttpError } from '../../../lib/server-workspace';
 import { canRead, canWrite, privileged, validateActionChange } from '../../../lib/policy';
 import { kindSchema, validateRecord } from '../../../lib/record-validation';
 export async function GET() {
@@ -13,9 +13,14 @@ export async function POST(req:Request) {
   try {
     checkOrigin(req); const ctx=await context(); const {db,member,workspace}=ctx;
     const body=await req.text(); if(body.length>150000) throw new HttpError(413,'Record is too large. Upload evidence separately.');
-    const parsed=z.object({id:z.string().min(1).max(100).optional(),version:z.string().optional(),kind:kindSchema,data:z.unknown()}).parse(JSON.parse(body));
+    const json=JSON.parse(body);
+    if(json?.operation==='archive') return await archive(ctx,z.object({id:z.string().min(1).max(100),version:z.string()}).parse(json));
+    const parsed=z.object({id:z.string().min(1).max(100).optional(),version:z.string().optional(),kind:kindSchema,data:z.unknown()}).parse(json);
     const {kind}=parsed; const data=validateRecord(kind,parsed.data); const id=parsed.id||crypto.randomUUID();
-    const {all}=await authorizedRecords(ctx); const before=all.find(r=>r.id===id);
+    const existing=parsed.id?(await recordsById(ctx,[parsed.id])).find(r=>r.id===parsed.id):undefined;
+    const all=await recordsById(ctx,[id,`${id}:action`,data.customerId,existing?.customerId,data.feedbackId,data.meetingId]);
+    const before=all.find(r=>r.id===id);
+    if(before?.archived) throw new HttpError(404,'Record not found.');
     if(parsed.id&&!before) throw new HttpError(404,'Record not found.');
     if(before&&before.kind!==kind) throw new HttpError(400,'Record type cannot change.');
     if(before&&parsed.version!==before.version) throw new HttpError(409,'This record changed. Refresh before editing again.');
@@ -61,7 +66,27 @@ export async function POST(req:Request) {
   } catch(e) {
     if(e instanceof z.ZodError) return Response.json({error:e.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join('; ')},{status:400});
     if(e instanceof SyntaxError) return Response.json({error:'Invalid JSON.'},{status:400});
-    if(e instanceof Error && !(e instanceof HttpError) && !('query' in e)) return Response.json({error:e.message},{status:400});
+    if(e instanceof Error && e.name==='ValidationError') return Response.json({error:e.message},{status:400});
     return failure(e);
   }
+}
+
+/** Archive (soft delete): hidden from lists, search and reminders; kept for audit. */
+async function archive(ctx:Awaited<ReturnType<typeof context>>,input:{id:string;version:string}) {
+  const {member,workspace}=ctx;
+  const all=await recordsById(ctx,[input.id]);const before=all.find(r=>r.id===input.id);
+  if(!before||before.archived) throw new HttpError(404,'Record not found.');
+  const customer=all.find(c=>c.id===before.customerId);
+  const owns=before.ownerEmail===member.email||before.createdBy===member.email;
+  if(!canWrite(member,before,customer)||!(privileged(member)||owns)||member.role==='action_owner') throw new HttpError(403,'Only administrators, leadership or the record owner can archive this record.');
+  if(input.version!==before.version) throw new HttpError(409,'This record changed. Refresh before archiving.');
+  const now=new Date().toISOString();const {id:_i,kind:_k,version:_v,...data}=before;
+  const after={...data,archived:true,archivedAt:now,archivedBy:member.email};
+  const store=env.DB!;
+  const result=await store.batch([
+    store.prepare('UPDATE records SET data=?,updated_at=? WHERE id=? AND workspace=? AND updated_at=? RETURNING id').bind(JSON.stringify(after),now,input.id,workspace,input.version),
+    store.prepare('INSERT INTO audit (id,workspace,actor,record_id,operation,details,at) SELECT ?,?,?,?,?,?,? WHERE changes()>0').bind(crypto.randomUUID(),workspace,member.email,input.id,'archive',JSON.stringify({title:before.title,kind:before.kind}),now),
+  ]);
+  if(!result[0].results.length) throw new HttpError(409,'This record changed. Refresh before archiving.');
+  return Response.json({ok:true,id:input.id});
 }

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+/** User-facing validation failure; the API returns its message as a 400. */
+export class ValidationError extends Error { name = 'ValidationError'; }
 export const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0,10) === v, 'Enter a valid calendar date.');
 const text = z.string().max(10000);
 const optionalText = text.optional();
@@ -25,15 +27,15 @@ export function validateRecord(kind: string, value: unknown) {
   const data = recordSchema.parse(value);
   // Authoritative envelope fields are never accepted from callers.
   for (const key of ['id','kind','workspace','createdBy','createdAt','updatedAt','version','relatedRecords']) delete data[key];
-  if (kind !== 'customer' && !data.customerId) throw new Error('Select a customer.');
+  if (kind !== 'customer' && !data.customerId) throw new ValidationError('Select a customer.');
   if (kind === 'action') {
     date.parse(data.due);
-    if (!data.owner?.trim() || !data.ownerEmail) throw new Error('Select an authorized action owner.');
+    if (!data.owner?.trim() || !data.ownerEmail) throw new ValidationError('Select an authorized action owner.');
     z.enum(['Open','In Progress','Delayed','Closed']).parse(data.status);
   }
   if (kind === 'meeting') { date.parse(data.date); z.enum(['Scheduled','Completed','Cancelled','Rescheduled']).parse(data.status); }
   if (kind === 'feedback' || kind === 'escalation') date.parse(data.date);
-  if(kind==='feedback'&&data.requiresAction){date.parse(data.actionDue);z.string().email().parse(data.actionOwnerEmail);if(!data.actionDescription?.trim())throw new Error('Describe the required action.');}
+  if(kind==='feedback'&&data.requiresAction){date.parse(data.actionDue);z.string().email().parse(data.actionOwnerEmail);if(!data.actionDescription?.trim())throw new ValidationError('Describe the required action.');}
   if (kind === 'escalation') z.enum(['Open','Under Review','In Progress','Resolved','Closed']).parse(data.status);
   return data;
 }

@@ -12,7 +12,7 @@ export async function runReminderJob(db:D1Database,config:DeliveryConfig={},work
   for(const [scope,members] of grouped) {
     try {
       const result=await db.prepare('SELECT id,kind,data,updated_at FROM records WHERE workspace=?').bind(scope).all<{id:string;kind:string;data:string;updated_at:string}>();
-      const all:RecordItem[]=result.results.map(r=>({...JSON.parse(r.data),id:r.id,kind:r.kind,version:r.updated_at}));
+      const all:RecordItem[]=result.results.map(r=>({...JSON.parse(r.data),id:r.id,kind:r.kind,version:r.updated_at})).filter(r=>!r.archived);
       // Commitments past their due date move to Delayed so dashboards and search agree with alerts.
       for(const r of all) {
         if(r.kind!=='action'||!r.due||r.due>=today||(r.status!=='Open'&&r.status!=='In Progress'))continue;
@@ -53,7 +53,7 @@ export async function runReminderJob(db:D1Database,config:DeliveryConfig={},work
           try {
             const sent=await deliver(delivery.channel,delivery.id,m.email,prefs.pushToken,config);
             if(sent.status==='accepted') {await db.prepare("UPDATE delivery_outbox SET status='accepted',delivered_at=?,last_error=NULL WHERE id=?").bind(at,delivery.id).run();accepted++;}
-            else await db.prepare("UPDATE delivery_outbox SET status='pending' WHERE id=?").bind(delivery.id).run();
+            else await db.prepare("UPDATE delivery_outbox SET status='pending',attempts=attempts-1 WHERE id=?").bind(delivery.id).run();
           }catch(error){await db.prepare('UPDATE delivery_outbox SET status=?,next_attempt_at=?,last_error=? WHERE id=?').bind(delivery.attempts>=4?'failed':'retry',new Date(now.getTime()+Math.min(3600000,60000*2**delivery.attempts)).toISOString(),(error as Error).message.slice(0,250),delivery.id).run();}
         }
       }

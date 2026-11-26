@@ -1041,7 +1041,7 @@ main {
   gap: var(--space-5);
   padding: var(--space-4) var(--space-5) 0;
   font-size: 11px;
-  color: var(--muted);
+  color: var(--ink);
 }
 
 .chart-legend span {
@@ -5105,3 +5105,22 @@ main.login-page {
   .profile-section .section-header { flex-direction: column; align-items: flex-start; gap: 10px; }
   .profile-section .section-actions { max-width: 100%; flex-wrap: wrap; }
 }
+
+/* --- Review fixes --- */
+.chart-legend-label { color: var(--ink); font-size: 12px; }
+.widget-empty { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); padding: var(--space-4) var(--space-5); color: var(--muted); font-size: 13px; }
+.table-container { container-type: inline-size; }
+@container (max-width: 860px) { .data-table .col-last { display: none; } }
+@container (max-width: 760px) { .data-table .col-function { display: none; } }
+@container (max-width: 620px) { .data-table .col-owner { display: none; } }
+.profile-summary-main { flex: 1 1 100%; min-width: 0; }
+.profile-summary-info { min-width: 0; }
+.profile-name-row { flex-wrap: wrap; }
+.profile-name-row h1 { font-size: clamp(19px, 1.6vw + 8px, 24px); line-height: 1.25; overflow-wrap: anywhere; min-width: 0; }
+.meeting-participants { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.meeting-participants-avatars { display: inline-flex; align-items: center; }
+.meeting-participants-avatars > span + span { margin-left: -6px; }
+.meeting-participants-count { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.btn-secondary.danger { color: var(--critical); border-color: var(--critical); }
+.btn-secondary.danger:hover { background: var(--critical-bg); }
+.archive-confirm { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); font-size: 13px; color: var(--ink); }

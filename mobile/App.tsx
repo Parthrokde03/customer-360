@@ -36,7 +36,7 @@ function Workspace(){
  useEffect(()=>{SecureStore.getItemAsync('customer360.session').then(v=>{if(v)setSession(JSON.parse(v));}).finally(()=>setInitial(false));},[]);
  async function request(path:string,body?:unknown,active=session){if(!active)throw Error('Connect your device first.');const response=await fetch(active.url+path,{method:body?'POST':'GET',credentials:'include',headers:{...authHeaders(active),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});if(response.status===401){if(active===session && session)await clearSession();throw Error(session?'Your session expired. Sign in again.':'Check your email and password.');}const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
  async function refresh(active=session){setBusy(true);setError('');try{const [data,workspace,notifications]=await Promise.all([request('/api/records',undefined,active),request('/api/workspace',undefined,active),request('/api/notifications',undefined,active)]);setRows(data);setMember(workspace.member);setAlerts(notifications);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
- useEffect(()=>{if(session)void refresh();},[session]);
+ useEffect(()=>{if(session){void refresh();void registerPush(session);}},[session]);
  async function signIn(){
   setBusy(true);setError('');
   try{
@@ -57,8 +57,25 @@ function Workspace(){
   await Notifications.cancelAllScheduledNotificationsAsync();
   await SecureStore.deleteItemAsync('customer360.reminders');
  }
+ async function ensurePushChannel(){if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('default',{name:'Customer 360 alerts',importance:Notifications.AndroidImportance.DEFAULT});}
+ async function savePushPreference(push:boolean,active:Session,pushToken?:string){const workspace=await request('/api/workspace',undefined,active);const email=workspace.preferences?.channels?.email??true;await request('/api/workspace',{operation:'preferences',data:{...(pushToken?{pushToken}:{}),channels:{email,push}}},active);}
+ async function registerPush(active=session,ask=false){
+  try{
+   if(!active)return;
+   const projectId=Constants.expoConfig?.extra?.eas?.projectId??Constants.easConfig?.projectId;
+   if(!projectId){console.log('Push registration skipped: no EAS projectId configured.');return;}
+   await ensurePushChannel();
+   const permission=ask?await Notifications.requestPermissionsAsync():await Notifications.getPermissionsAsync();
+   if(permission.status!=='granted')return;
+   const {data:pushToken}=await Notifications.getExpoPushTokenAsync({projectId});
+   if(!/^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]+\]$/.test(pushToken))return;
+   await savePushPreference(true,active,pushToken);
+  }catch(e){console.log('Push registration failed',(e as Error).message);}
+ }
+ async function unregisterPush(active=session){try{if(active)await savePushPreference(false,active);}catch{}}
  async function signOut(){
   try{
+   await unregisterPush();
    if(session&&!session.token){
     const response=await fetch(session.url+'/signout-with-chatgpt',{method:'POST',credentials:'include',headers:{Origin:session.url}});
     if(!response.ok)throw Error('Sign-out failed. Please try again.');
@@ -117,7 +134,7 @@ function Workspace(){
    setRows(old=>old.map(r=>r.id===saved.id?saved:r));setEdit(old=>old&&old.id===saved.id?{...old,version:saved.version,attachments:saved.attachments}:old);setToast('Evidence attached');
   }catch(e){Alert.alert('Unable to attach',(e as Error).message,[{text:'Cancel'},{text:'Retry',onPress:()=>void upload(record,source)}]);}finally{setUploading(false);}
  }
- async function enableReminders(){try{if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('commitments',{name:'Customer commitments',importance:Notifications.AndroidImportance.DEFAULT});const permission=await Notifications.requestPermissionsAsync();if(permission.status!=='granted')throw Error('Notification permission was not granted.');const previous=JSON.parse(await SecureStore.getItemAsync('customer360.reminders')||'[]') as string[];for(const id of previous)await Notifications.cancelScheduledNotificationAsync(id);const ids:string[]=[];for(const r of rows.filter(r=>r.kind==='action'&&r.status!=='Closed'&&r.due&&r.ownerEmail===member?.email)){const when=new Date(r.due+'T09:00:00+05:30');if(when.getTime()<=Date.now())continue;ids.push(await Notifications.scheduleNotificationAsync({content:{title:'Customer commitment due',body:'Open Customer 360 to review your pending commitment.',data:{id:r.id}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:when,channelId:'commitments'}}));}await SecureStore.setItemAsync('customer360.reminders',JSON.stringify(ids));setRemindersOn(true);Alert.alert('Device reminders enabled',`${ids.length} future commitments scheduled on this device. Refresh reminders after due dates change.`);}catch(e){Alert.alert('Reminders',(e as Error).message);}}
+ async function enableReminders(){try{if(Platform.OS==='android')await Notifications.setNotificationChannelAsync('commitments',{name:'Customer commitments',importance:Notifications.AndroidImportance.DEFAULT});const permission=await Notifications.requestPermissionsAsync();if(permission.status!=='granted')throw Error('Notification permission was not granted.');void registerPush(session,true);const previous=JSON.parse(await SecureStore.getItemAsync('customer360.reminders')||'[]') as string[];for(const id of previous)await Notifications.cancelScheduledNotificationAsync(id);const ids:string[]=[];for(const r of rows.filter(r=>r.kind==='action'&&r.status!=='Closed'&&r.due&&r.ownerEmail===member?.email)){const when=new Date(r.due+'T09:00:00+05:30');if(when.getTime()<=Date.now())continue;ids.push(await Notifications.scheduleNotificationAsync({content:{title:'Customer commitment due',body:'Open Customer 360 to review your pending commitment.',data:{id:r.id}},trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:when,channelId:'commitments'}}));}await SecureStore.setItemAsync('customer360.reminders',JSON.stringify(ids));setRemindersOn(true);Alert.alert('Device reminders enabled',`${ids.length} future commitments scheduled on this device. Refresh reminders after due dates change.`);}catch(e){Alert.alert('Reminders',(e as Error).message);}}
  const customers=rows.filter(r=>r.kind==='customer'),actions=rows.filter(r=>r.kind==='action'),feedback=rows.filter(r=>r.kind==='feedback');
  const customerName=(id?:string)=>customers.find(r=>r.id===id)?.title||'Customer';
  const online=useOnline();const [pdf,setPdf]=useState(''),[pdfPage,setPdfPage]=useState(0),[pdfPages,setPdfPages]=useState(0); async function displayPdf(data:string,index:number){if(!device)throw Error('PDF viewer is unavailable.');const result=await device.renderPdf(data,index);setPdf(data);setPdfPage(index);setPdfPages(result.pages);setPreview(result.uri);}

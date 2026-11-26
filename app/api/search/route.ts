@@ -4,7 +4,7 @@ export async function GET(req:Request) {
   try {
     const {member,workspace}=await context();const params=new URL(req.url).searchParams;
     const page=Math.max(1,Math.min(100000,Number(params.get('page'))||1));const limit=25;
-    const args:unknown[]=[workspace];const where=['r.workspace = ?'];
+    const args:unknown[]=[workspace];const where=['r.workspace = ?',"json_extract(r.data,'$.archived') IS NULL"];
     // Same role scopes as the record API, applied before search pagination/counts.
     if(member.role==='function_head'){where.push("(COALESCE(json_extract(c.data,'$.function'),json_extract(r.data,'$.function')) IN (SELECT value FROM json_each(?)) OR COALESCE(c.id,r.id) IN (SELECT value FROM json_each(?)))");args.push(JSON.stringify(member.functions),JSON.stringify(member.customers));}
     if(member.role==='relationship_owner'){where.push("(COALESCE(json_extract(c.data,'$.ownerEmail'),json_extract(r.data,'$.ownerEmail'))=? OR COALESCE(c.id,r.id) IN (SELECT value FROM json_each(?)))");args.push(member.email,JSON.stringify(member.customers));}

@@ -1,4 +1,5 @@
 import {randomBytes,scryptSync} from 'node:crypto';
+const V2={N:131072,r:8,p:1,maxmem:256*1024*1024};
 import {mkdirSync,writeFileSync,unlinkSync} from 'node:fs';
 import postgres from 'postgres';
 const args=process.argv.slice(2);const admin=args.includes('--admin');const [address,name]=args.filter(a=>a!=='--admin');
@@ -12,7 +13,7 @@ const path='.sites-runtime/account-'+randomBytes(8).toString('hex')+'.json';
 writeFileSync(path,JSON.stringify({email,password},null,2),{flag:'wx',mode:0o600});
 try {
  await db.begin(async tx=>{
-  await tx`insert into web_accounts(email,name,salt,hash) values(${email},${name.trim()},${salt},${scryptSync(password,salt,32).toString('hex')})`;
+  await tx`insert into web_accounts(email,name,salt,hash) values(${email},${name.trim()},${salt},${'s2$'+scryptSync(password,salt,32,V2).toString('hex')})`;
   // --admin starts a new workspace administered by this account.
   if(admin) await tx`insert into workspace_members(email,workspace,name,role,functions,customers,active) values(${email},${email},${name.trim()},'admin','[]','[]',true) on conflict do nothing`;
  });
