@@ -31,7 +31,7 @@ export function feedbackThemes(rows:RecordItem[],field:'concernTheme'|'improveme
 export function acknowledgementPoints(rows:RecordItem[],customerId:string){
  const relevant=rows.filter(r=>r.customerId===customerId);
  return [
- ...relevant.filter(r=>r.kind==='action'&&!['Closed','Cancelled'].includes(r.status||'')).map(r=>`Confirm progress: ${r.title} — ${r.owner||'unassigned'}, due ${r.due||'not set'}`),
+ ...relevant.filter(r=>r.kind==='action'&&!['Closed','Cancelled'].includes(r.status||'')).map(r=>`Confirm progress: ${r.title} — ${r.owner||'unassigned'}, due ${r.due?new Date(r.due+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'not set'}`),
  ...relevant.filter(r=>r.kind==='feedback').sort((a,b)=>String(b.date).localeCompare(String(a.date))).flatMap(r=>[r.concerns&&`Acknowledge concern: ${r.concerns}`,r.expectations&&`Confirm expectation: ${r.expectations}`,r.appreciation&&`Thank the customer: ${r.appreciation}`].filter(Boolean).map(String))
  ].slice(0,8);
 }

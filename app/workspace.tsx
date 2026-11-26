@@ -17,7 +17,8 @@ import {
   Phone, MapPin, Briefcase, Eye, Edit2, Trash2, Copy, ExternalLink, Mic, Paperclip,
   ChevronRight, Star, Zap, BarChart3, PieChart, ArrowDownRight, RefreshCw, Grip,
   Circle, CircleDot, Square, CheckSquare, Flag, Hash, Bookmark, Archive, Send,
-  ShieldAlert, UserPlus, FileUp, Image as ImageIcon, File as FileIcon, CheckCheck
+  ShieldAlert, UserPlus, FileUp, Image as ImageIcon, File as FileIcon, CheckCheck,
+  MessageSquarePlus,
 } from 'lucide-react';
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -389,12 +390,14 @@ function AttachmentList({ attachments }: { attachments?: unknown }) {
 // MAIN WORKSPACE COMPONENT
 // ============================================================================
 
+const ROLE_LABELS: Record<string, string> = { admin: 'Administrator', ceo: 'GCC leadership', function_head: 'Function head', relationship_owner: 'Relationship owner', action_owner: 'Action owner' };
+function roleLabel(role: string) { return ROLE_LABELS[role] ?? role; }
+
 function SignOut({ localLogin }: { localLogin: boolean }) {
   if (localLogin) {
     return (
-      <form action="/signout-with-chatgpt" method="post" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <a className="signout-link" href="/account" style={{ color: 'var(--ink-muted, inherit)' }}>Password</a>
-        <button type="submit" className="signout-link">Sign out</button>
+      <form action="/signout-with-chatgpt" method="post">
+        <button type="submit" role="menuitem" className="signout-link">Sign out</button>
       </form>
     );
   }
@@ -430,6 +433,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [mobileMore,setMobileMore]=useState(false);
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [sample, setSample] = useState(!signedIn);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [serverAlerts,setServerAlerts]=useState<ReturnType<typeof reminders>>([]);
   const [searchPage,setSearchPage]=useState(1);
@@ -1058,7 +1062,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             <Badge value={f.sentiment||f.status} size="small" />
           </div>
           <h3>{f.title}</h3>
-          <p>{f.description?.slice(0, 120)}{(f.description?.length || 0) > 120 ? '...' : ''}</p><details><summary>Feedback details</summary>{[['appreciation','Appreciation'],['concerns','Concerns'],['suggestions','Suggestions'],['expectations','Expectations'],['immediateAction','Immediate action']].map(([key,label])=>f[key]?<p key={key}><strong>{label}: </strong>{String(f[key])}</p>:null)}</details>
+          <p>{f.description?.slice(0, 120)}{(f.description?.length || 0) > 120 ? '...' : ''}</p>{(() => { const parts = [['appreciation','Appreciation'],['concerns','Concerns'],['suggestions','Suggestions'],['expectations','Expectations'],['immediateAction','Action needed']].filter(([key]) => f[key]); return parts.length ? <div className="feedback-sections">{parts.map(([key,label]) => <span key={key} className={`section-chip ${key}`}>{label}</span>)}</div> : null; })()}
           <div className="feedback-card-footer">
             <span className="feedback-customer">{getCustomerName(f.customerId)}</span>
             <span className="feedback-date">{formatShortDate(f.date)}</span>
@@ -1072,12 +1076,13 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             <Avatar name={f.owner || ''} size="xs" />
             <span>{f.owner}</span>
           </div>
-          <span role="button" tabIndex={0} className="escalate-btn" onClick={ev=>{ev.stopPropagation();openModal('action',{id:'',kind:'action',title:f.title,customerId:f.customerId,feedbackId:f.id,status:'Open'});}} onKeyDown={ev=>{if(ev.key==='Enter')ev.currentTarget.click();}}>Create follow-up action</span>
+          <span className="row-actions">
+          <span role="button" tabIndex={0} className="chip-btn" onClick={ev=>{ev.stopPropagation();openModal('action',{id:'',kind:'action',title:f.title,customerId:f.customerId,feedbackId:f.id,status:'Open'});}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}><ListTodo size={14} /> Follow-up action</span>
           {f.sentiment === 'Critical' && (
             <span
               role="button"
               tabIndex={0}
-              className="escalate-btn"
+              className="chip-btn danger"
               onClick={(ev) => {
                 ev.stopPropagation();
                 openModal('escalation', {
@@ -1097,6 +1102,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               <ShieldAlert size={12} /> Escalate
             </span>
           )}
+          </span>
         </button>
       ))}
       {!list.length && (
@@ -1123,7 +1129,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         return (
           <button key={m.id} className={`meeting-item ${isPast ? 'past' : ''}`} onClick={() => openModal('meeting', m)}>
             <div className="meeting-date-box">
-              <span className="month">{m.date?.slice(5, 7) === '11' ? 'NOV' : 'OCT'}</span>
+              <span className="month">{m.date ? new Date(m.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' }).toUpperCase() : ''}</span>
               <span className="day">{m.date?.slice(8)}</span>
             </div>
             <div className="meeting-content">
@@ -1154,17 +1160,12 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 <span className="meeting-soon">In {daysUntil} day{daysUntil !== 1 ? 's' : ''}</span>
               )}
             </div>
-            {m.status==='Completed' && <span role="button" tabIndex={0} onClick={ev=>{ev.stopPropagation();openModal('feedback',{id:'',kind:'feedback',title:'',customerId:m.customerId,meetingId:m.id,date:m.date});}} onKeyDown={ev=>{if(ev.key==='Enter')ev.currentTarget.click();}}>Capture feedback</span>}
-            <button 
-              className="meeting-brief-link"
-              onClick={(e) => {
-                e.stopPropagation();
-                openCustomerProfile(m.customerId!);
-                setTab('Brief');
-              }}
-            >
-              <FileText size={14} /> Brief
-            </button>
+            <span className="row-actions">
+              {m.status==='Completed' && <span role="button" tabIndex={0} className="chip-btn primary" onClick={ev=>{ev.stopPropagation();openModal('feedback',{id:'',kind:'feedback',title:'',customerId:m.customerId,meetingId:m.id,date:m.date});}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}><MessageSquarePlus size={14} /> Capture feedback</span>}
+              <span role="button" tabIndex={0} className="chip-btn" onClick={(e) => { e.stopPropagation(); openCustomerProfile(m.customerId!); setTab('Brief'); }} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}>
+                <FileText size={14} /> Brief
+              </span>
+            </span>
           </button>
         );
       })}
@@ -1727,7 +1728,21 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   </div>
                 </div>
 
-                <div className="brief-section"><h3>Customer sentiment trend</h3><p>Oldest to newest recorded feedback</p>{customerFeedback.slice(0,5).reverse().map(f=><p key={f.id}>{formatShortDate(f.date)} · {f.sentiment||'Not recorded'} — {f.title}</p>)}{!customerFeedback.length&&<p>No sentiment history recorded yet.</p>}</div>
+                <div className="brief-section">
+                  <h3><Activity size={18} /> Customer Sentiment Trend</h3>
+                  {customerFeedback.length ? (
+                    <ol className="sentiment-trail" aria-label="Sentiment, oldest to newest">
+                      {customerFeedback.slice(0,5).reverse().map(f => (
+                        <li key={f.id} className={`trail-step ${(f.sentiment||'none').toLowerCase()}`}>
+                          <span className="trail-dot" aria-hidden="true" />
+                          <span className="trail-date">{formatShortDate(f.date)}</span>
+                          <span className="trail-sentiment">{f.sentiment||'Not recorded'}</span>
+                          <span className="trail-title" title={f.title}>{f.title}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : <p className="brief-empty">No sentiment history recorded yet.</p>}
+                </div>
                 {/* Meeting Preparation Checklist */}
                 <div className="brief-section checklist-section">
                   <h3><CheckSquare size={18} /> Meeting Preparation Checklist</h3>
@@ -1765,16 +1780,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
           W<span>WELSPUN<small>GLOBAL CAPABILITY CENTER</small></span>
         </a>
         
-        <div className="workspace-label">
-          <span className="product-symbol">◈</span>
-          <div>
-            Customer 360°
-            <small>Relationship intelligence</small>
-          </div>
-          <ChevronDown size={14} />
-        </div>
-
-        <div className="nav-caption">WORKSPACE</div>
+        <div className="nav-caption">Workspace</div>
         
         <nav>
           {navigation.map(([label, Icon]) => (
@@ -1794,7 +1800,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="nav-caption">MANAGE</div>
+          <div className="nav-caption">Manage</div>
           
           <button onClick={() => navigateTo('Notifications')}>
             <Bell size={18} />
@@ -1807,23 +1813,13 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             <span>Administration</span>
           </button>
 
-          <div className="memory">
-            <span>
-              ONE CUSTOMER.<br />
-              ONE MEMORY.<br />
-              <b>ONE GCC VIEW.</b>
-            </span>
-            <span className="memory-mark">◈</span>
-          </div>
-
-          <button className="user" onClick={() => navigateTo('Administration')}>
+          <div className="user">
             <Avatar name={userName} size="small" />
             <span>
               <strong>{userName}</strong>
-              <small>Leadership workspace</small>
+              <small>{member?.role ? roleLabel(member.role) : signedIn ? 'Workspace member' : 'Demo preview'}</small>
             </span>
-            <ChevronDown size={14} />
-          </button>
+          </div>
         </div>
       </aside>
 
@@ -1878,8 +1874,26 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             </button>
             
             <span className="divider" />
-            {signedIn && <button type="button" title="Open Administration" aria-label="Open Administration" onClick={() => navigateTo('Administration')}><Avatar name={userName} size="small" /></button>}
-            <SignOut localLogin={localLogin} />
+            <div className="account-menu">
+              <button type="button" className="account-trigger" aria-haspopup="menu" aria-expanded={accountOpen} onClick={() => setAccountOpen(o => !o)}>
+                <Avatar name={userName} size="small" />
+                <ChevronDown size={14} />
+              </button>
+              {accountOpen && (
+                <>
+                  <div className="account-backdrop" onClick={() => setAccountOpen(false)} />
+                  <div className="account-dropdown" role="menu">
+                    <div className="account-id">
+                      <strong>{userName}</strong>
+                      <small>{userEmail}</small>
+                    </div>
+                    <button role="menuitem" onClick={() => { setAccountOpen(false); navigateTo('Administration'); }}><Settings size={15} /> Administration</button>
+                    {signedIn && <a role="menuitem" href="/account"><ShieldCheck size={15} /> Change password</a>}
+                    <SignOut localLogin={localLogin} />
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </header>
 
@@ -2107,7 +2121,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                           onClick={() => { openCustomerProfile(m.customerId!); setTab('Brief'); }}
                         >
                           <div className="meeting-preview-date">
-                            <small>{m.date?.slice(5, 7) === '11' ? 'NOV' : 'OCT'}</small>
+                            <small>{m.date ? new Date(m.date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short' }).toUpperCase() : ''}</small>
                             <b>{m.date?.slice(8)}</b>
                           </div>
                           <span>

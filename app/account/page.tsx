@@ -25,7 +25,7 @@ export default function AccountPage() {
   }
 
   return (
-    <main className="login-page">
+    <main className="login-page single">
       <section className="login-card" aria-labelledby="account-title">
         <div className="login-brand">Welspun GCC</div>
         <h1 id="account-title">Change password</h1>

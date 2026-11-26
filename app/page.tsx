@@ -16,24 +16,38 @@ export default async function Page({ searchParams }: {
   const params = await searchParams;
   return (
     <main className="login-page">
+      <section className="login-hero" aria-hidden="true">
+        <div className="login-hero-brand">W<span>WELSPUN<small>GLOBAL CAPABILITY CENTER</small></span></div>
+        <div className="login-hero-copy">
+          <p className="login-eyebrow">Customer 360°</p>
+          <h2>One customer.<br />One memory.<br /><em>One GCC view.</em></h2>
+          <p>Every leadership conversation, commitment and concern in one place — so the next meeting starts where the last one ended.</p>
+        </div>
+        <ul className="login-points">
+          <li>Pre-meeting briefs in one click</li>
+          <li>Commitments tracked to closure</li>
+          <li>Role-based access for every leader</li>
+        </ul>
+      </section>
       <section className="login-card" aria-labelledby="login-title">
         <div className="login-brand">Welspun GCC</div>
-        <h1 id="login-title">Sign in to Customer 360°</h1>
+        <h1 id="login-title">Sign in</h1>
+        <p className="login-sub">Use the work account your administrator set up for you.</p>
         {localLogin ? (
           <form method="post" action="/signin-with-chatgpt" className="login-form">
-            
             {params.login === 'invalid' && <p role="alert" className="login-error">The email or password is incorrect. Try again.</p>}
             {params.login === 'locked' && <p role="alert" className="login-error">Too many sign-in attempts. Wait 15 minutes and try again.</p>}
-            {params.loggedOut === '1' && <p role="status">You’ve signed out.</p>}
+            {params.loggedOut === '1' && <p role="status" className="login-note">You’ve signed out.</p>}
             <label className="form-label">
-              Email address
-              <input className="form-input" type="email" name="email" autoComplete="username" required />
+              Work email
+              <input className="form-input" type="email" name="email" autoComplete="username" placeholder="name@welspun.com" required />
             </label>
             <label className="form-label">
               Password
               <input className="form-input" type="password" name="password" autoComplete="current-password" required />
             </label>
             <button className="btn-primary" type="submit">Sign in</button>
+            <p className="login-help">Forgot your password? Ask your workspace administrator to reset it.</p>
           </form>
         ) : (
           <a href={chatGPTSignInPath('/')} target="_top" className="btn-primary">Sign in with ChatGPT</a>

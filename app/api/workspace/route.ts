@@ -11,10 +11,11 @@ export async function GET() {
     const {db,member,workspace}=await context();
     const members=await db.select().from(workspaceMembers).where(eq(workspaceMembers.workspace,workspace));
     const invitations=await db.select().from(workspaceInvites).where(eq(workspaceInvites.email,member.email));
+    const pending=member.role==='admin'?await db.select().from(workspaceInvites).where(eq(workspaceInvites.workspace,workspace)):[];
     const [prefs]=await db.select().from(userPreferences).where(eq(userPreferences.id,`${workspace}:${member.email}`));
     // Action owners only need their own entry; others see active colleagues for owner pickers.
     const listed=member.role==='action_owner'?members.filter(m=>m.email===member.email):members.filter(m=>member.role==='admin'||m.active);
-    return Response.json({member,members:listed.map(m=>({...m,functions:JSON.parse(m.functions),customers:JSON.parse(m.customers)})),invitations:invitations.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace})),preferences:prefs?JSON.parse(prefs.data):null},{headers:{'Cache-Control':'no-store'}});
+    return Response.json({member,members:listed.map(m=>({...m,functions:JSON.parse(m.functions),customers:JSON.parse(m.customers)})),invitations:invitations.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace})),pending:pending.map(i=>({id:i.id,...JSON.parse(i.data),workspace:i.workspace})),preferences:prefs?JSON.parse(prefs.data):null},{headers:{'Cache-Control':'no-store'}});
   }catch(e){return failure(e);}
 }
 export async function POST(req:Request) {
