@@ -1918,8 +1918,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
 
         {/* Main Content Area */}
         <main>
-          {/* Demo Banner */}
-          <div className="demo-banner">
+          {/* Banner only when it carries information: demo data, or an empty workspace an admin can fill */}
+          {(sample || rows.some(r => r.fictional) || (loaded && !rows.length && member?.role === 'admin')) && <div className="demo-banner">
             <span>
               <span className="live-dot" />
               {sample || rows.some(r => r.fictional) ? 'Fictional demo workspace' : 'Private workspace'}
@@ -1938,7 +1938,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             ) : (
               <span className="banner-detail">Welspun GCC</span>
             )}
-          </div>
+          </div>}
 
           {!loaded ? (
             <div className="loading-state">
