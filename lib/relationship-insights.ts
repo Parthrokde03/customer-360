@@ -24,9 +24,20 @@ export function actionAgeing(rows:RecordItem[],today=new Date()){
  return [...ranges.map(r=>({...r,count:ages.filter(days=>days>=r.min&&days<=r.max).length})),{range:'Unknown creation date',min:0,max:0,severity:'amber',count:ages.filter(Number.isNaN).length}];
 }
 export function feedbackThemes(rows:RecordItem[],field:'concernTheme'|'improvementTheme'|'appreciationTheme'){
- const counts=new Map<string,number>();
- for(const r of rows.filter(r=>r.kind==='feedback')){const value=String(r[field]||'').trim().toLowerCase();if(value)counts.set(value,(counts.get(value)||0)+1);}
- return [...counts].map(([theme,count])=>({theme,count})).sort((a,b)=>b.count-a.count);
+ // Explicit theme tags win; untagged feedback that clearly belongs to the theme is grouped by function.
+ const counts=new Map<string,{count:number;tagged:boolean}>();
+ const customers=new Map(rows.filter(r=>r.kind==='customer').map(r=>[r.id,r]));
+ for(const r of rows.filter(r=>r.kind==='feedback')){
+  const tag=String(r[field]||'').trim();
+  const fn=String(r.function||customers.get(r.customerId||'')?.function||'General');
+  const fits=field==='concernTheme'?(!!r.concerns||r.sentiment==='Concerned'||r.sentiment==='Critical')
+   :field==='improvementTheme'?(!!r.suggestions||!!r.expectations||['Suggestion','New Requirement'].includes(String(r.category||'')))
+   :(!!r.appreciation||r.sentiment==='Positive'||r.category==='Appreciation');
+  if(!tag&&!fits)continue;
+  const key=tag?tag.charAt(0).toUpperCase()+tag.slice(1):fn;
+  const prev=counts.get(key);counts.set(key,{count:(prev?.count||0)+1,tagged:!!tag||!!prev?.tagged});
+ }
+ return [...counts].map(([theme,v])=>({theme,count:v.count,tagged:v.tagged})).sort((a,b)=>b.count-a.count);
 }
 export function acknowledgementPoints(rows:RecordItem[],customerId:string){
  const relevant=rows.filter(r=>r.customerId===customerId);

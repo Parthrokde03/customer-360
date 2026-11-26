@@ -18,7 +18,7 @@ import {
   ChevronRight, Star, Zap, BarChart3, PieChart, ArrowDownRight, RefreshCw, Grip,
   Circle, CircleDot, Square, CheckSquare, Flag, Hash, Bookmark, Archive, Send,
   ShieldAlert, UserPlus, FileUp, Image as ImageIcon, File as FileIcon, CheckCheck,
-  MessageSquarePlus,
+  MessageSquarePlus, ChevronLeft,
 } from 'lucide-react';
 import {
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -434,6 +434,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [notificationsRead, setNotificationsRead] = useState(false);
   const [sample, setSample] = useState(!signedIn);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [calMonth, setCalMonth] = useState(() => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), 1); });
   const [loadError, setLoadError] = useState('');
   const [serverAlerts,setServerAlerts]=useState<ReturnType<typeof reminders>>([]);
   const [searchPage,setSearchPage]=useState(1);
@@ -1304,7 +1305,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               </span>
             ) : (
               <button type="button" className="btn-secondary danger" onClick={() => setArchiveTarget(selectedCustomer)}>
-                <X size={16} /> Archive
+                <Archive size={16} /> Archive
               </button>
             )}
           </div>
@@ -1369,6 +1370,19 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       </div>
                     </div>
                   </div>
+                  <h3 className="summary-subhead">Sentiment journey</h3>
+                  {customerFeedback.length ? (
+                    <ol className="sentiment-trail" aria-label="Sentiment, oldest to newest">
+                      {customerFeedback.slice(0, 5).reverse().map(f => (
+                        <li key={f.id} className={`trail-step ${(f.sentiment || 'none').toLowerCase()}`}>
+                          <span className="trail-dot" aria-hidden="true" />
+                          <span className="trail-date">{formatShortDate(f.date)}</span>
+                          <span className="trail-sentiment">{f.sentiment || 'Not recorded'}</span>
+                          <span className="trail-title" title={f.title}>{f.title}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : <p className="brief-empty">No feedback recorded yet.</p>}
                 </section>
 
                 {/* Recent Activity */}
@@ -1519,7 +1533,9 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     <Avatar name={selectedCustomer.stakeholder} size="large" variant={0} />
                     <h3>{selectedCustomer.stakeholder}</h3>
                     <p>{selectedCustomer.stakeholderTitle as string}</p>
-                    <p>{String(selectedCustomer.stakeholderFunction||'')} · {String(selectedCustomer.stakeholderLocation||'')}</p><p>Criticality: {String(selectedCustomer.stakeholderCriticality||'medium')}</p><p>GCC connects: {Array.isArray(selectedCustomer.stakeholderLeaders)?selectedCustomer.stakeholderLeaders.join(', '):'Not recorded'}</p>
+                    {[selectedCustomer.stakeholderFunction, selectedCustomer.stakeholderLocation].filter(Boolean).length > 0 && <p>{[selectedCustomer.stakeholderFunction, selectedCustomer.stakeholderLocation].filter(Boolean).map(String).join(' · ')}</p>}
+                    <span className={`criticality-badge ${String(selectedCustomer.stakeholderCriticality || selectedCustomer.criticality || 'medium').toLowerCase()}`}>{String(selectedCustomer.stakeholderCriticality || selectedCustomer.criticality || 'medium')}</span>
+                    {Array.isArray(selectedCustomer.stakeholderLeaders) && selectedCustomer.stakeholderLeaders.length > 0 && <p className="stakeholder-connects">GCC connects: {selectedCustomer.stakeholderLeaders.join(', ')}</p>}
                     {selectedCustomer.stakeholderEmail && (
                       <a href={`mailto:${selectedCustomer.stakeholderEmail}`} className="stakeholder-contact">
                         <Mail size={14} /> {selectedCustomer.stakeholderEmail as string}
@@ -1542,7 +1558,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     <Avatar name={s.name} size="large" variant={i + 2} />
                     <h3>{s.name}</h3>
                     <p>{s.title}</p>
-                    <p>{s.function} · {s.location}</p><p>GCC connects: {s.leaders?.join(', ')||'Not recorded'}</p>
+                    {[s.function, s.location].filter(Boolean).length > 0 && <p>{[s.function, s.location].filter(Boolean).join(' · ')}</p>}
+                    {s.leaders?.length ? <p className="stakeholder-connects">GCC connects: {s.leaders.join(', ')}</p> : null}
                     <span className={`criticality-badge ${s.criticality}`}>{s.criticality}</span>
                   </div>
                 ))}
@@ -1556,7 +1573,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               <div className="analytics-grid">
                 <div className="analytics-card">
                   <h3>Sentiment Trend</h3>
-                  <p className="analytics-note">Based on recorded feedback over time</p>
+                  <p className="analytics-note">Feedback per month by sentiment</p>
+                  <div className="chart-legend"><span><i className="legend-dot teal" /> Positive</span><span><i className="legend-dot gray" /> Neutral</span><span><i className="legend-dot amber" /> Concerned</span><span><i className="legend-dot rose" /> Critical</span></div>
                   <div className="chart-container small">
                     <ResponsiveContainer width="100%" height="100%">
                       <AreaChart data={getMonthlyFeedbackStats(customerFeedback)}>
@@ -1571,20 +1589,24 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                         <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8a969a' }} />
                         <Tooltip />
                         <Area type="monotone" dataKey="Positive" stroke="#148574" strokeWidth={2} fill="url(#fillGreen)" />
+                        <Area type="monotone" dataKey="Neutral" stroke="#aebbbd" strokeWidth={2} fill="transparent" />
+                        <Area type="monotone" dataKey="Concerned" stroke="#d7a353" strokeWidth={2} fill="transparent" />
+                        <Area type="monotone" dataKey="Critical" stroke="#c9564a" strokeWidth={2} fill="transparent" />
                       </AreaChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
                 <div className="analytics-card">
                   <h3>Feedback by Category</h3>
+                  <p className="analytics-note">This customer only</p>
                   <div className="category-bars">
-                    {categoryChartData.slice(0, 5).map(c => (
+                    {(() => { const m = new Map<string, number>(); customerFeedback.forEach(f => m.set(String(f.category || 'General Feedback'), (m.get(String(f.category || 'General Feedback')) || 0) + 1)); return [...m].map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count); })().map((c, _i, all) => (
                       <div key={c.category} className="category-bar">
                         <span className="category-label">{c.category}</span>
                         <div className="category-bar-track">
                           <div 
                             className="category-bar-fill" 
-                            style={{ width: `${(c.count / Math.max(...categoryChartData.map(x => x.count))) * 100}%` }}
+                            style={{ width: `${(c.count / Math.max(...all.map(x => x.count))) * 100}%` }}
                           />
                         </div>
                         <span className="category-count">{c.count}</span>
@@ -2202,7 +2224,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                         </button>
                       </div>
                       <span className="filter-count">
-                        {filterRecords(allCustomers).length} customers
+                        {filterRecords(allCustomers).length} customer{filterRecords(allCustomers).length === 1 ? '' : 's'}
                       </span>
                     </div>
 
@@ -2378,7 +2400,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       <div className="page-header-row">
                         <div>
                           <h1>{page}</h1>
-                          <p>Schedule, prepare, and follow up on customer meetings.</p>
+                          <p>{page === 'Calendar' ? 'See every customer meeting at a glance.' : 'Schedule, prepare, and follow up on customer meetings.'}</p>
                         </div>
                         <button className="btn-primary" onClick={() => openModal('meeting')}>
                           <Plus size={16} /> Schedule Meeting
@@ -2405,9 +2427,58 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     </select>
                   </div>
 
+                  {page === 'Calendar' ? (() => {
+                    const first = new Date(calMonth.getFullYear(), calMonth.getMonth(), 1);
+                    const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7));
+                    const days = Array.from({ length: 42 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
+                    const key = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                    const todayKey = key(new Date());
+                    const byDay = new Map<string, RecordItem[]>();
+                    for (const m of filterRecords(allMeetings)) if (m.date) byDay.set(m.date, [...(byDay.get(m.date) || []), m]);
+                    const monthCount = filterRecords(allMeetings).filter(m => m.date?.startsWith(key(first).slice(0, 7))).length;
+                    return (
+                      <section className="card calendar-card">
+                        <div className="calendar-toolbar">
+                          <div className="calendar-title">
+                            <h2>{first.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</h2>
+                            <span>{monthCount} meeting{monthCount === 1 ? '' : 's'}</span>
+                          </div>
+                          <div className="calendar-nav">
+                            <button className="chip-btn" aria-label="Previous month" onClick={() => setCalMonth(new Date(first.getFullYear(), first.getMonth() - 1, 1))}><ChevronLeft size={16} /></button>
+                            <button className="chip-btn" onClick={() => { const n = new Date(); setCalMonth(new Date(n.getFullYear(), n.getMonth(), 1)); }}>Today</button>
+                            <button className="chip-btn" aria-label="Next month" onClick={() => setCalMonth(new Date(first.getFullYear(), first.getMonth() + 1, 1))}><ChevronRight size={16} /></button>
+                          </div>
+                        </div>
+                        <div className="calendar-grid" role="grid">
+                          {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => <div key={d} className="calendar-dow" role="columnheader">{d}</div>)}
+                          {days.map(d => {
+                            const k = key(d); const items = byDay.get(k) || [];
+                            return (
+                              <div key={k} role="gridcell" className={`calendar-day${d.getMonth() !== first.getMonth() ? ' outside' : ''}${k === todayKey ? ' today' : ''}`}>
+                                <span className="calendar-date">{d.getDate()}</span>
+                                {items.slice(0, 3).map(m => (
+                                  <button key={m.id} className={`calendar-event ${String(m.status || 'Scheduled').toLowerCase()}${m.status === 'Scheduled' && k < todayKey ? ' overdue' : ''}`} title={`${m.title} — ${getCustomerName(m.customerId)}`} onClick={() => openModal('meeting', m)}>
+                                    {m.time && <b>{m.time}</b>} {m.title}
+                                  </button>
+                                ))}
+                                {items.length > 3 && <span className="calendar-more">+{items.length - 3} more</span>}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        <div className="calendar-legend">
+                          <span><i className="scheduled" /> Scheduled</span>
+                          <span><i className="completed" /> Completed</span>
+                          <span><i className="cancelled" /> Cancelled</span>
+                          <span><i className="overdue" /> Feedback not captured</span>
+                        </div>
+                      </section>
+                    );
+                  })() : (
                   <section className="card">
                     {renderMeetingsList(filterRecords(allMeetings))}
                   </section>
+                  )}
                 </>
               )}
 
@@ -2503,6 +2574,12 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     <section className="analytics-card wide">
                       <h3>Sentiment Trend Over Time</h3>
                       <p>Monthly breakdown of customer feedback sentiment</p>
+                      <div className="chart-legend">
+                        <span><i className="legend-dot teal" /> Positive</span>
+                        <span><i className="legend-dot gray" /> Neutral</span>
+                        <span><i className="legend-dot amber" /> Concerned</span>
+                        <span><i className="legend-dot rose" /> Critical</span>
+                      </div>
                       <div className="chart-container medium">
                         <ResponsiveContainer width="100%" height="100%">
                           <BarChart data={sentimentChartData}>
@@ -2510,11 +2587,10 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                             <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8a969a' }} />
                             <YAxis allowDecimals={false} axisLine={false} tickLine={false} tick={{ fontSize: 11, fill: '#8a969a' }} />
                             <Tooltip />
-                            <Legend formatter={(value: string) => <span className="chart-legend-label">{value}</span>} />
-                            <Bar dataKey="Positive" fill="#178b79" radius={[4, 4, 0, 0]} />
-                            <Bar dataKey="Concerned" fill="#d7a353" radius={[4, 4, 0, 0]} />
-                            <Bar dataKey="Critical" fill="#c07a6e" radius={[4, 4, 0, 0]} />
-                            <Bar dataKey="Neutral" fill="#aebbbd" radius={[4, 4, 0, 0]} />
+                            <Bar dataKey="Positive" fill="#178b79" radius={[4, 4, 0, 0]} maxBarSize={22} />
+                            <Bar dataKey="Neutral" fill="#aebbbd" radius={[4, 4, 0, 0]} maxBarSize={22} />
+                            <Bar dataKey="Concerned" fill="#d7a353" radius={[4, 4, 0, 0]} maxBarSize={22} />
+                            <Bar dataKey="Critical" fill="#c9564a" radius={[4, 4, 0, 0]} maxBarSize={22} />
                           </BarChart>
                         </ResponsiveContainer>
                       </div>
@@ -2619,9 +2695,34 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       </div>
                     </section>
 
-                    {(['concernTheme','improvementTheme','appreciationTheme'] as const).map(field=><section className="analytics-card" key={field}><h3>{field==='concernTheme'?'Repeated concerns':field==='improvementTheme'?'Top improvement themes':'Customer appreciation themes'}</h3><p>Counts from explicitly tagged feedback{field==='concernTheme'?' appearing at least twice':''}.</p>{feedbackThemes(allFeedback,field).filter(t=>field!=='concernTheme'||t.count>1).map(t=><p key={t.theme}>{t.theme} <strong>{t.count}</strong></p>)}{!feedbackThemes(allFeedback,field).filter(t=>field!=='concernTheme'||t.count>1).length&&<p>No matching themes recorded yet.</p>}</section>)}
+                    {(['concernTheme','improvementTheme','appreciationTheme'] as const).map(field => {
+                      const list = feedbackThemes([...allCustomers, ...allFeedback], field).filter(t => field !== 'concernTheme' || t.count > 1).slice(0, 6);
+                      const max = Math.max(1, ...list.map(t => t.count));
+                      const meta = field === 'concernTheme'
+                        ? { title: 'Repeated concerns', sub: 'Concerns raised more than once', tone: 'amber' }
+                        : field === 'improvementTheme'
+                          ? { title: 'Top improvement themes', sub: 'Suggestions and new expectations', tone: 'blue' }
+                          : { title: 'Customer appreciation themes', sub: 'Where customers see GCC doing well', tone: 'teal' };
+                      return (
+                        <section className="analytics-card theme-card" key={field}>
+                          <h3>{meta.title}</h3>
+                          <p>{meta.sub} · grouped by theme tag, or by function when untagged</p>
+                          {list.length ? (
+                            <ol className="theme-list">
+                              {list.map(t => (
+                                <li key={t.theme}>
+                                  <span className="theme-name">{t.theme}</span>
+                                  <span className="theme-bar"><i className={meta.tone} style={{ width: `${(t.count / max) * 100}%` }} /></span>
+                                  <span className="theme-count">{t.count}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          ) : <div className="theme-empty">Nothing repeated yet — themes appear as feedback accumulates.</div>}
+                        </section>
+                      );
+                    })}
                     {/* Leader-wise Customer Connects */}
-                    <section className="analytics-card">
+                    <section className="analytics-card wide">
                       <h3>Leader-wise Customer Connects</h3>
                       <p>Completed meetings by organizer and participant, plus standalone feedback. Linked feedback is not double-counted.</p>
                       <div className="leader-connects">
@@ -2631,7 +2732,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                               <Avatar name={l.leader} size="small" variant={i} />
                               <div>
                                 <strong>{l.leader}</strong>
-                                <small>{l.customers} customers</small>
+                                <small>{l.customers} customer{l.customers === 1 ? '' : 's'}</small>
                               </div>
                             </div>
                             <div className="leader-stats">
@@ -2811,8 +2912,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                                     <GroupIcon size={18} />
                                   </span>
                                   <div className="notification-content">
-                                    <strong>{n.title}</strong>
-                                    <span>{n.message}</span>
+                                    <strong>{n.message}</strong>
+                                    <span>{n.title}{n.record.customerId ? ` · ${getCustomerName(n.record.customerId)}` : ''}{n.record.due ? ` · due ${formatShortDate(n.record.due)}` : n.record.date ? ` · ${formatShortDate(n.record.date)}` : ''}</span>
                                   </div>
                                   {!read && <span className="notification-dot" />}
                                   <ArrowRight size={16} />
@@ -3032,81 +3133,43 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     </div>
                   </div>
 
-                  <div className="advanced-filters"><div className="filter-row">
-                  <label className="filter-item">Customer / business unit<select value={customerFilter} onChange={e=>setCustomerFilter(e.target.value)}><option value="All">All customers</option>{allCustomers.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
-                  <label className="filter-item">Stakeholder<input value={stakeholderFilter} onChange={e=>setStakeholderFilter(e.target.value)} placeholder="Stakeholder name"/></label>
-                  <label className="filter-item">Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>{['All','Open','In Progress','Delayed','Closed','Scheduled','Completed','Cancelled','Rescheduled','Under Review','Resolved'].map(v=><option key={v}>{v}</option>)}</select></label>
-                  <label className="filter-item">Issue category<select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}>{['All',...feedbackCategories].map(v=><option key={v}>{v}</option>)}</select></label>
-                  <button onClick={()=>{setStatusFilter('All');setCategoryFilter('All');setCustomerFilter('All');setStakeholderFilter('');}}>Clear additional filters</button>
-                  </div></div>
-                  {/* Advanced Filters */}
-                  <div className="advanced-filters">
-                    <div className="filter-row">
-                      <label className="filter-item">
-                        <span>GCC leader / owner</span>
-                        <select value={ownerFilter} onChange={e => setOwnerFilter(e.target.value)}>
-                          <option value="All">All Owners</option>
-                          {gccLeaders.map(l => (
-                            <option key={l.id} value={sample ? l.name : l.email}>{l.name}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="filter-item">
-                        <span>Function</span>
-                        <select value={functionFilter} onChange={e => setFunctionFilter(e.target.value)}>
-                          <option value="All">All Functions</option>
-                          {businessFunctions.map(f => (
-                            <option key={f} value={f}>{f}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="filter-item">
-                        <span>Sentiment</span>
-                        <select value={sentimentFilter} onChange={e => setSentimentFilter(e.target.value)}>
-                          <option value="All">All Sentiments</option>
-                          <option value="Positive">Positive</option>
-                          <option value="Neutral">Neutral</option>
-                          <option value="Concerned">Concerned</option>
-                          <option value="Critical">Critical</option>
-                        </select>
-                      </label>
-                      <label className="filter-item">
-                        <span>From Date</span>
-                        <input 
-                          type="date" 
-                          value={dateRangeFilter.start}
-                          onChange={e => setDateRangeFilter(prev => ({ ...prev, start: e.target.value }))}
-                        />
-                      </label>
-                      <label className="filter-item">
-                        <span>To Date</span>
-                        <input 
-                          type="date" 
-                          value={dateRangeFilter.end}
-                          onChange={e => setDateRangeFilter(prev => ({ ...prev, end: e.target.value }))}
-                        />
-                      </label>
-                    </div>
-                    {(ownerFilter !== 'All' || functionFilter !== 'All' || sentimentFilter !== 'All' || dateRangeFilter.start || dateRangeFilter.end) && (
-                      <button 
-                        className="clear-filters-btn"
-                        onClick={() => {
-                          setOwnerFilter('All');
-                          setFunctionFilter('All');
-                          setSentimentFilter('All');
-                          setDateRangeFilter({ start: '', end: '' });
-                        }}
-                      >
-                        <X size={12} /> Clear filters
-                      </button>
-                    )}
-                  </div>
-
+                  {(() => {
+                    const anyFilter = customerFilter !== 'All' || !!stakeholderFilter || statusFilter !== 'All' || categoryFilter !== 'All' || ownerFilter !== 'All' || functionFilter !== 'All' || sentimentFilter !== 'All' || !!dateRangeFilter.start || !!dateRangeFilter.end;
+                    return (
+                      <section className="search-filters" aria-label="Search filters">
+                        <label>Customer / BU<select value={customerFilter} onChange={e=>setCustomerFilter(e.target.value)}><option value="All">All customers</option>{allCustomers.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
+                        <label>Stakeholder<input value={stakeholderFilter} onChange={e=>setStakeholderFilter(e.target.value)} placeholder="Any stakeholder"/></label>
+                        <label>GCC leader<select value={ownerFilter} onChange={e => setOwnerFilter(e.target.value)}><option value="All">All leaders</option>{gccLeaders.map(l => <option key={l.id} value={sample ? l.name : l.email}>{l.name}</option>)}</select></label>
+                        <label>Function<select value={functionFilter} onChange={e => setFunctionFilter(e.target.value)}><option value="All">All functions</option>{businessFunctions.map(f => <option key={f} value={f}>{f}</option>)}</select></label>
+                        <label>Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>{['All','Open','In Progress','Delayed','Closed','Scheduled','Completed','Cancelled','Rescheduled','Under Review','Resolved'].map(v=><option key={v} value={v}>{v === 'All' ? 'Any status' : v}</option>)}</select></label>
+                        <label>Sentiment<select value={sentimentFilter} onChange={e => setSentimentFilter(e.target.value)}><option value="All">Any sentiment</option>{['Positive','Neutral','Concerned','Critical'].map(v => <option key={v} value={v}>{v}</option>)}</select></label>
+                        <label>Issue category<select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}>{['All',...feedbackCategories].map(v=><option key={v} value={v}>{v === 'All' ? 'Any category' : v}</option>)}</select></label>
+                        <label>From<input type="date" value={dateRangeFilter.start} onChange={e => setDateRangeFilter(prev => ({ ...prev, start: e.target.value }))} /></label>
+                        <label>To<input type="date" value={dateRangeFilter.end} onChange={e => setDateRangeFilter(prev => ({ ...prev, end: e.target.value }))} /></label>
+                        <div className="search-filters-actions">
+                          <button type="button" className="chip-btn" disabled={!anyFilter} onClick={() => { setStatusFilter('All'); setCategoryFilter('All'); setCustomerFilter('All'); setStakeholderFilter(''); setOwnerFilter('All'); setFunctionFilter('All'); setSentimentFilter('All'); setDateRangeFilter({ start: '', end: '' }); }}><X size={14} /> Reset filters</button>
+                        </div>
+                      </section>
+                    );
+                  })()}
                   <div className="search-results" aria-live="polite">
                     {searchBusy?<p>Searching authorized records…</p>:<>
-                    {(sample?filterRecords(rows):searchResults.rows).map(r=><button className="btn-secondary" key={r.id} onClick={()=>r.kind==='customer'?openCustomerProfile(r.id):openModal(r.kind,r)}><strong>{r.kind}</strong> · {r.title} · {getCustomerName(r.customerId)}</button>)}
+                    {(() => { const n = sample ? filterRecords(rows).length : searchResults.total; return n ? <p className="search-count">{n} result{n === 1 ? '' : 's'}</p> : null; })()}
+                    <div className="search-list">
+                    {(sample?filterRecords(rows):searchResults.rows).map(r=>(
+                      <button className="search-row" key={r.id} onClick={()=>r.kind==='customer'?openCustomerProfile(r.id):openModal(r.kind,r)}>
+                        <span className={`kind-chip ${r.kind}`}>{r.kind}</span>
+                        <span className="search-main">
+                          <strong>{r.title}</strong>
+                          <small>{[r.kind === 'customer' ? r.function : getCustomerName(r.customerId), r.owner, formatShortDate(r.date || r.due)].filter(Boolean).join(' · ')}</small>
+                        </span>
+                        {(r.sentiment || r.status) && <Badge value={r.sentiment || r.status} size="small" />}
+                        <ArrowRight size={15} className="search-arrow" />
+                      </button>
+                    ))}
+                    </div>
                     {!(sample?filterRecords(rows).length:searchResults.total)&&<EmptyState icon={Search} title="No results found" description="Try another keyword or filter." />}
-                    {!sample&&<p><button disabled={searchPage<=1} onClick={()=>setSearchPage(p=>p-1)}>Previous</button> Page {searchPage} · {searchResults.total} matches <button disabled={searchPage*25>=searchResults.total} onClick={()=>setSearchPage(p=>p+1)}>Next</button></p>}
+                    {!sample&&searchResults.total>25&&<div className="search-pager"><button className="chip-btn" disabled={searchPage<=1} onClick={()=>setSearchPage(p=>p-1)}><ChevronLeft size={14} /> Previous</button><span>Page {searchPage} of {Math.ceil(searchResults.total/25)}</span><button className="chip-btn" disabled={searchPage*25>=searchResults.total} onClick={()=>setSearchPage(p=>p+1)}>Next <ChevronRight size={14} /></button></div>}
                     </>}
                   </div>
                 </>
