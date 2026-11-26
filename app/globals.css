@@ -5607,3 +5607,14 @@ main { overflow-x: clip; }
   .admin-card > .team-panel { padding: 0; }
   .team-list li { padding: 12px; gap: 8px 12px; }
 }
+
+/* ---- Drawer: one scrollbar only ---- */
+html:has(.modal-backdrop), body:has(.modal-backdrop) { overflow: hidden; }
+.modal-backdrop { overscroll-behavior: contain; }
+.modal { scrollbar-width: thin; scrollbar-color: var(--border) transparent; overscroll-behavior: contain; }
+.modal::-webkit-scrollbar { width: 8px; }
+.modal::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
+.modal fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px 14px; margin: 0 0 18px; background: var(--bg); }
+.modal fieldset legend { padding: 0 6px; font-size: 12.5px; font-weight: 650; color: var(--ink-secondary); }
+.modal fieldset label:has(> input[type="checkbox"]) { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-secondary); margin-bottom: 10px; }
+.modal input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--teal); flex: none; }
