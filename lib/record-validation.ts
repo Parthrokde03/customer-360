@@ -14,12 +14,17 @@ export const recordSchema = z.object({
   description: optionalText, summary: optionalText, function: z.string().max(100).optional(), location: optionalText,
   feedbackId: z.string().max(100).optional(), meetingId: z.string().max(100).optional(),
   participants: z.array(z.string().max(200)).max(100).optional(),
+  appreciation: optionalText, concerns: optionalText, suggestions: optionalText, expectations: optionalText,
+  immediateAction: optionalText, improvementTheme: z.string().max(200).optional(), appreciationTheme: z.string().max(200).optional(), concernTheme: z.string().max(200).optional(),
+  requiresAction:z.boolean().optional(), actionOwnerEmail:z.union([z.string().email(),z.literal('')]).optional(), actionDue:z.union([date,z.literal('')]).optional(), actionDescription:optionalText,
+  stakeholderTitle:optionalText, stakeholderFunction:optionalText, stakeholderLocation:optionalText, stakeholderCriticality:z.enum(['low','medium','high','executive']).optional(), stakeholderLeaders:z.array(z.string().max(200)).max(100).optional(),
+  additionalStakeholders:z.array(z.object({id:z.string().max(100).optional(),name:z.string().trim().min(1).max(200),title:z.string().max(200),criticality:z.enum(['low','medium','high','executive']),function:optionalText,location:optionalText,leaders:z.array(z.string().max(200)).max(100).optional()}).passthrough()).max(100).optional(),
   attachments: z.array(z.object({id:z.string().uuid(),name:z.string().max(255),type:z.string().max(100),size:z.number().max(5*1024*1024)})).max(10).optional(),
 }).passthrough();
 export function validateRecord(kind: string, value: unknown) {
   const data = recordSchema.parse(value);
   // Authoritative envelope fields are never accepted from callers.
-  for (const key of ['id','kind','workspace','createdBy','createdAt','updatedAt','version']) delete data[key];
+  for (const key of ['id','kind','workspace','createdBy','createdAt','updatedAt','version','relatedRecords']) delete data[key];
   if (kind !== 'customer' && !data.customerId) throw new Error('Select a customer.');
   if (kind === 'action') {
     date.parse(data.due);
@@ -28,6 +33,7 @@ export function validateRecord(kind: string, value: unknown) {
   }
   if (kind === 'meeting') { date.parse(data.date); z.enum(['Scheduled','Completed','Cancelled','Rescheduled']).parse(data.status); }
   if (kind === 'feedback' || kind === 'escalation') date.parse(data.date);
+  if(kind==='feedback'&&data.requiresAction){date.parse(data.actionDue);z.string().email().parse(data.actionOwnerEmail);if(!data.actionDescription?.trim())throw new Error('Describe the required action.');}
   if (kind === 'escalation') z.enum(['Open','Under Review','In Progress','Resolved','Closed']).parse(data.status);
   return data;
 }

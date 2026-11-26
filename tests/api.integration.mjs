@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-const base='http://127.0.0.1:5173';
-const auth=await fetch(base+'/signin-with-chatgpt?return_to=/',{redirect:'manual'});
-const cookie=auth.headers.get('set-cookie')?.split(';')[0];assert.ok(cookie,'Local sign-in cookie');
+import { localBase as base, signIn } from './local-login.mjs';
+const cookie=await signIn();
 async function call(path,body,expected=200){const r=await fetch(base+path,{method:body?'POST':'GET',headers:{cookie,origin:base,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const data=await r.json();assert.equal(r.status,expected,JSON.stringify(data));return data;}
 assert.equal((await fetch(base+'/api/records')).status,401);
 const initial=await call('/api/records');
@@ -25,3 +24,4 @@ let download=await fetch(base+'/api/files?id='+file.id,{headers:{cookie}});asser
 assert.equal((await fetch(base+'/api/files?id='+file.id)).status,401);
 await call('/api/records',{id:a.id,version:closed.version,kind:'action',data:{...closed,attachments:[file]}});
 console.log('PASS: authenticated persistence, customer → meeting → feedback → action → closure, escalation, stale-write rejection, notification preferences, secure upload/download.');
+

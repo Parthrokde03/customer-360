@@ -1,4 +1,4 @@
-import {env} from 'cloudflare:workers';
+import {env} from '../../../lib/pg-runtime';
 import {context,checkOrigin,failure,HttpError} from '../../../lib/server-workspace';
 import {domainWrites} from '../../../lib/domain-storage';
 export async function POST(req:Request){try{

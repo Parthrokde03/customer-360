@@ -1,0 +1,1 @@
+{"framework":"nextjs","buildCommand":"npx next build --webpack","regions":["sin1"],"crons":[{"path":"/api/reminder-cron","schedule":"0 3 * * *"}]}

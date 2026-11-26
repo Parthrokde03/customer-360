@@ -10,7 +10,7 @@ export function reminders(rows:RecordItem[], today:string) {
     }
     if(r.kind==='meeting') {
       if(r.status==='Scheduled'&&r.date&&r.date>=today&&r.date<=new Date(Date.parse(today)+3*86400000).toISOString().slice(0,10))add('meetings','meeting','Upcoming customer meeting');
-      if(r.status==='Completed'&&!rows.some(f=>f.kind==='feedback'&&f.meetingId===r.id))add('meetings','missing','Post-meeting feedback missing','normal');
+      if((r.status==='Completed'||r.status==='Scheduled'&&r.date&&r.date<today)&&!rows.some(f=>f.kind==='feedback'&&f.meetingId===r.id))add('meetings','missing','Post-meeting feedback missing','normal');
     }
     if(r.kind==='feedback'&&r.sentiment==='Critical')add('critical','critical','Critical customer feedback','urgent');
     if(r.kind==='escalation'&&!['Resolved','Closed'].includes(r.status||''))add('escalations','escalation','Open escalation','urgent');

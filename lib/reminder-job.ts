@@ -4,7 +4,7 @@ import { deliver, type DeliveryConfig } from './delivery';
 import type { RecordItem } from '../db/schema';
 export async function runReminderJob(db:D1Database,config:DeliveryConfig={},workspace?:string,now=new Date()) {
   const at=now.toISOString(),today=now.toLocaleDateString('en-CA',{timeZone:'Asia/Kolkata'});
-  const memberships=await db.prepare(`SELECT * FROM workspace_members WHERE active=1 ${workspace?'AND workspace=?':''}`).bind(...(workspace?[workspace]:[])).all<{email:string;name:string;workspace:string;role:Membership['role'];functions:string;customers:string;active:number}>();
+  const memberships=await db.prepare(`SELECT * FROM workspace_members WHERE active=true ${workspace?'AND workspace=?':''}`).bind(...(workspace?[workspace]:[])).all<{email:string;name:string;workspace:string;role:Membership['role'];functions:string;customers:string;active:number}>();
   let events=0,accepted=0;
   const grouped=new Map<string,typeof memberships.results>();
   for(const m of memberships.results)grouped.set(m.workspace,[...(grouped.get(m.workspace)||[]),m]);

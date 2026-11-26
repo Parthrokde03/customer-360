@@ -15,9 +15,9 @@ export function domainWrites(db:D1Database,r:RecordItem,workspace:string,at:stri
   add('domain_links',{record_id:r.id,workspace,customer_id:customer,feedback_id:str(r.feedbackId),meeting_id:str(r.meetingId),owner_email:owner},'record_id');
   if(r.kind==='customer'){
     add('customers',{...common,name:r.title,business_function:r.function||'Unassigned',location:str(r.location),relationship_owner_id:owner,relationship_owner_name:str(r.owner),current_sentiment:r.sentiment||'Neutral',criticality:str(r.criticality)||'medium',created_by:str(r.createdBy),notes:str(r.description)});
-    writes.push(db.prepare('UPDATE stakeholders SET is_active=0,updated_at=? WHERE customer_id=? AND workspace=? AND EXISTS(SELECT 1 FROM records WHERE id=? AND updated_at=?)').bind(at,r.id,workspace,r.id,at));
-    const contacts=[...(r.stakeholder?[{id:`${r.id}:primary`,name:r.stakeholder,title:r.stakeholderTitle,email:r.stakeholderEmail,phone:r.stakeholderPhone,criticality:r.criticality,isPrimary:true}]:[]),...(Array.isArray(r.additionalStakeholders)?r.additionalStakeholders:[])];
-    contacts.forEach((s,i)=>{if(!s.name)return;add('stakeholders',{id:String(s.id||`${r.id}:contact:${i}`),workspace,customer_id:r.id,full_name:String(s.name),title:str(s.title),email:str(s.email),phone:str(s.phone),location:str(s.location||r.location),criticality:str(s.criticality)||'medium',is_primary:s.isPrimary?1:0,is_active:1,created_at:createdAt,updated_at:at});});
+    writes.push(db.prepare('UPDATE stakeholders SET is_active=false,updated_at=? WHERE customer_id=? AND workspace=? AND EXISTS(SELECT 1 FROM records WHERE id=? AND updated_at=?)').bind(at,r.id,workspace,r.id,at));
+    const contacts=[...(r.stakeholder?[{id:`${r.id}:primary`,name:r.stakeholder,title:r.stakeholderTitle,email:r.stakeholderEmail,phone:r.stakeholderPhone,criticality:r.stakeholderCriticality||r.criticality,function:r.stakeholderFunction,location:r.stakeholderLocation,leaders:r.stakeholderLeaders,isPrimary:true}]:[]),...(Array.isArray(r.additionalStakeholders)?r.additionalStakeholders:[])];
+    contacts.forEach((s,i)=>{if(!s.name)return;add('stakeholders',{id:s.isPrimary?`${r.id}:primary`:`${r.id}:contact:${s.id||i}`,workspace,customer_id:r.id,full_name:String(s.name),title:str(s.title),department:str(s.function),notes:JSON.stringify({leaders:s.leaders||[]}),email:str(s.email),phone:str(s.phone),location:str(s.location||r.location),criticality:str(s.criticality)||'medium',is_primary:s.isPrimary?1:0,is_active:1,created_at:createdAt,updated_at:at});});
   }
   if(r.kind==='meeting'){
     add('meetings',{...common,customer_id:customer,title:r.title,meeting_type:r.type||'General Discussion',scheduled_at:`${r.date}T${r.time||'09:00'}:00+05:30`,status:r.status||'Scheduled',summary:str(r.summary),location:str(r.location),organizer_id:owner,organizer_name:str(r.owner),created_by:str(r.createdBy)});
@@ -26,7 +26,7 @@ export function domainWrites(db:D1Database,r:RecordItem,workspace:string,at:stri
     [...gcc.map(name=>({name,type:'gcc_leader'})),...client.map(name=>({name,type:'customer_stakeholder'}))].forEach((p,i)=>add('meeting_participants',{id:`${r.id}:${i}`,workspace,meeting_id:r.id,participant_type:p.type,participant_name:String(p.name),created_at:createdAt}));
   }
   if(r.kind==='feedback'){
-    add('feedback',{...common,customer_id:customer,meeting_id:str(r.meetingId),title:r.title,description:str(r.description),category:r.category||'General Feedback',sentiment:r.sentiment||'Neutral',is_sensitive:r.sensitive?1:0,requires_action:r.requiresAction?1:0,captured_by_id:str(r.createdBy),captured_by_name:str(r.owner),feedback_date:r.date||createdAt.slice(0,10),created_by:str(r.createdBy)});
+    add('feedback',{...common,customer_id:customer,meeting_id:str(r.meetingId),title:r.title,description:str(r.description),category:r.category||'General Feedback',themes:JSON.stringify({concern:r.concernTheme,improvement:r.improvementTheme,appreciation:r.appreciationTheme}),sentiment:r.sentiment||'Neutral',is_sensitive:r.sensitive?1:0,requires_action:r.requiresAction?1:0,captured_by_id:str(r.createdBy),captured_by_name:str(r.owner),feedback_date:r.date||createdAt.slice(0,10),created_by:str(r.createdBy)});
     add('sentiment_history',{id:`${r.id}:${at}`,workspace,customer_id:customer,sentiment:r.sentiment||'Neutral',triggered_by:r.id,recorded_at:at,recorded_by:str(r.createdBy)});
   }
   if(r.kind==='action'){
@@ -36,3 +36,4 @@ export function domainWrites(db:D1Database,r:RecordItem,workspace:string,at:stri
   if(r.kind==='escalation')add('escalations',{...common,customer_id:customer,feedback_id:str(r.feedbackId),action_id:str(r.actionId),title:r.title,description:str(r.description),severity:str(r.severity)||'high',status:r.status||'Open',escalated_by_id:str(r.createdBy),assigned_to_id:owner,assigned_to_name:str(r.assignedTo||r.owner),resolution_notes:str(r.resolutionNotes)});
   return writes;
 }
+

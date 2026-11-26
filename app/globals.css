@@ -228,6 +228,8 @@ button, a, input, select, textarea {
   flex-direction: column;
   padding: var(--space-6) var(--space-4) var(--space-4);
   z-index: 30;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   transition: width var(--transition-normal);
 }
 
@@ -3093,6 +3095,53 @@ main {
   color: var(--critical);
 }
 
+main.login-page {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  max-width: none;
+  margin: 0;
+  padding: 24px;
+  background: var(--bg);
+}
+
+.login-card {
+  display: grid;
+  gap: 24px;
+  width: min(100%, 420px);
+  padding: clamp(24px, 5vw, 40px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+}
+
+.login-brand {
+  color: var(--teal-hover);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.login-form {
+  display: grid;
+  gap: 18px;
+}
+
+.login-form .form-label {
+  margin-bottom: 0;
+}
+
+.login-card .btn-primary {
+  justify-content: center;
+  min-height: 44px;
+}
+
+.login-error {
+  color: #912f27;
+}
+
 /* Notification badges & preferences */
 .nav-count {
   margin-left: auto;
@@ -5014,3 +5063,45 @@ main {
 }
 
 .mobile-more{position:fixed;bottom:80px;left:12px;right:12px;z-index:90;background:white;border:1px solid #dbe5e1;border-radius:16px;box-shadow:0 10px 40px #142f3320;padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px}.mobile-more button{padding:12px;text-align:left;border:0;border-radius:8px;background:#f2f7f5;color:#173b39;min-height:44px}.search-results{display:grid;gap:12px}.admin-section li{margin:12px 0;overflow-wrap:anywhere}
+
+.structured-feedback{border:1px solid #dce7e2;border-radius:12px;padding:14px}.structured-feedback summary{cursor:pointer;font-weight:600}.structured-feedback fieldset{border:0;padding:12px 0;display:grid;gap:12px}.stakeholder-row{flex-wrap:wrap}.stakeholder-row input{min-width:150px;flex:1}.advanced-filters .filter-row{flex-wrap:wrap}
+
+/* Keep the task name on its own line when the list becomes a phone card. */
+@media (max-width: 767px) {
+  .action-list { padding: 8px; }
+  .action-item { flex-wrap: wrap; align-items: flex-start; gap: 8px; padding: 14px; }
+  .action-item-check { flex: 0 0 16px; padding-top: 2px; }
+  .action-item-content { flex: 1 0 calc(100% - 24px); }
+  .action-item-content strong { white-space: normal; overflow-wrap: anywhere; font-size: 15px; }
+  .action-item-meta { flex-wrap: wrap; gap: 2px 6px; font-size: 12px; overflow-wrap: anywhere; }
+  .action-item-meta span { max-width: 100%; }
+  .action-item-badges { flex-wrap: wrap; align-self: center; }
+  .action-item > .escalate-btn { min-height: 32px; margin-left: auto; }
+}
+
+@media (max-width: 800px) {
+  .analytics-grid { grid-template-columns: minmax(0,1fr); }
+  .analytics-grid .wide { grid-column: 1; }
+  .analytics-card, .kanban-column { min-width: 0; }
+  .risk-table { max-width: 100%; overflow-x: auto; }
+  .kanban-board { grid-template-columns: minmax(0,1fr); }
+  .breadcrumb { min-width: 0; overflow: hidden; }
+  .breadcrumb strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .header-tools { flex-shrink: 0; }
+  .meeting-item { flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+  .meeting-date-box { flex: 0 0 48px; }
+  .meeting-content { flex: 1 0 calc(100% - 56px); min-width: 0; overflow-wrap: anywhere; }
+  .meeting-meta, .meeting-participants { flex-wrap: wrap; }
+  .meeting-item .meeting-status { align-items: flex-start; }
+}
+@media (max-width: 359px) {
+  .stats-grid, .stats-grid.four-col { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 800px) {
+  .search-results { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .search-results > button { display: block; max-width: 100%; min-width: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+}
+@media (max-width: 640px) {
+  .profile-section .section-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .profile-section .section-actions { max-width: 100%; flex-wrap: wrap; }
+}

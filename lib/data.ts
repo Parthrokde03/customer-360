@@ -50,13 +50,16 @@ export const feedbackCategories = [
 ];
 
 export const meetingTypes = [
+  'Formal Review',
+  'Informal Connect',
+  'Customer Visit',
+  'Escalation Discussion',
+  'Governance Meeting',
+  'Transformation Discussion',
   'Quarterly Business Review',
-  'Monthly Check-in',
-  'Escalation Review',
-  'Onboarding',
-  'Strategic Planning',
   'Service Review',
-  'Issue Resolution',
+  'Strategic Planning',
+  'Onboarding',
   'General Discussion',
 ];
 
@@ -357,14 +360,14 @@ export const meetingRecords: RecordItem[] = [
   // Upcoming meetings
   { id: 'm1', kind: 'meeting', title: 'Q4 Quarterly Business Review', customerId: 'c1', date: '2026-11-02', time: '10:00', status: 'Scheduled', owner: 'Priya Sharma', type: 'Quarterly Business Review', location: 'Mumbai Office', participants: ['Priya Sharma', 'Arjun Mehta', 'Priyanka Iyer'] },
   { id: 'm2', kind: 'meeting', title: 'Infrastructure Roadmap Discussion', customerId: 'c3', date: '2026-11-03', time: '14:00', status: 'Scheduled', owner: 'Ananya Rao', type: 'Strategic Planning', location: 'Virtual - Teams', participants: ['Ananya Rao', 'Vikram Shah', 'Aisha Patel'] },
-  { id: 'm3', kind: 'meeting', title: 'Monthly Financial Review', customerId: 'c2', date: '2026-11-05', time: '11:00', status: 'Scheduled', owner: 'Rahul Desai', type: 'Monthly Check-in', location: 'Virtual - Zoom', participants: ['Rahul Desai', 'Emma Wilson'] },
+  { id: 'm3', kind: 'meeting', title: 'Monthly Financial Review', customerId: 'c2', date: '2026-11-05', time: '11:00', status: 'Scheduled', owner: 'Rahul Desai', type: 'Informal Connect', location: 'Virtual - Zoom', participants: ['Rahul Desai', 'Emma Wilson'] },
   { id: 'm4', kind: 'meeting', title: 'Strategic Sourcing Follow-up', customerId: 'c4', date: '2026-11-07', time: '09:00', status: 'Scheduled', owner: 'Sneha Patel', type: 'Service Review', location: 'New York Office', participants: ['Sneha Patel', 'Sarah Chen'] },
-  { id: 'm5', kind: 'meeting', title: 'Supply Chain Review', customerId: 'c7', date: '2026-11-08', time: '15:00', status: 'Scheduled', owner: 'Arjun Nair', type: 'Issue Resolution', location: 'Virtual - Teams', participants: ['Arjun Nair', 'Michael Tan', 'Jennifer Wong'] },
-  { id: 'm6', kind: 'meeting', title: 'HR Services Check-in', customerId: 'c5', date: '2026-11-10', time: '10:30', status: 'Scheduled', owner: 'Vikram Mehta', type: 'Monthly Check-in', location: 'Pune Office', participants: ['Vikram Mehta', 'Neha Kapoor'] },
+  { id: 'm5', kind: 'meeting', title: 'Supply Chain Review', customerId: 'c7', date: '2026-11-08', time: '15:00', status: 'Scheduled', owner: 'Arjun Nair', type: 'Formal Review', location: 'Virtual - Teams', participants: ['Arjun Nair', 'Michael Tan', 'Jennifer Wong'] },
+  { id: 'm6', kind: 'meeting', title: 'HR Services Check-in', customerId: 'c5', date: '2026-11-10', time: '10:30', status: 'Scheduled', owner: 'Vikram Mehta', type: 'Informal Connect', location: 'Pune Office', participants: ['Vikram Mehta', 'Neha Kapoor'] },
   
   // Past meetings
-  { id: 'm7', kind: 'meeting', title: 'Service Recovery Review', customerId: 'c1', date: '2026-10-17', time: '14:00', status: 'Completed', owner: 'Priya Sharma', type: 'Issue Resolution', location: 'Mumbai Office', participants: ['Priya Sharma', 'Arjun Mehta'], summary: 'Reviewed service recovery progress. Customer acknowledged improvements but wants to see sustained performance.' },
-  { id: 'm8', kind: 'meeting', title: 'Escalation Review Meeting', customerId: 'c3', date: '2026-10-25', time: '11:00', status: 'Completed', owner: 'Ananya Rao', type: 'Escalation Review', location: 'Virtual - Teams', participants: ['Ananya Rao', 'Priya Sharma', 'Vikram Shah', 'Aisha Patel'], summary: 'Discussed ongoing infrastructure concerns. Agreed on executive escalation path and committed to infrastructure roadmap presentation by Nov 15.' },
+  { id: 'm7', kind: 'meeting', title: 'Service Recovery Review', customerId: 'c1', date: '2026-10-17', time: '14:00', status: 'Completed', owner: 'Priya Sharma', type: 'Formal Review', location: 'Mumbai Office', participants: ['Priya Sharma', 'Arjun Mehta'], summary: 'Reviewed service recovery progress. Customer acknowledged improvements but wants to see sustained performance.' },
+  { id: 'm8', kind: 'meeting', title: 'Escalation Review Meeting', customerId: 'c3', date: '2026-10-25', time: '11:00', status: 'Completed', owner: 'Ananya Rao', type: 'Escalation Discussion', location: 'Virtual - Teams', participants: ['Ananya Rao', 'Priya Sharma', 'Vikram Shah', 'Aisha Patel'], summary: 'Discussed ongoing infrastructure concerns. Agreed on executive escalation path and committed to infrastructure roadmap presentation by Nov 15.' },
   { id: 'm9', kind: 'meeting', title: 'Year-end Planning', customerId: 'c2', date: '2026-10-22', time: '10:00', status: 'Completed', owner: 'Rahul Desai', type: 'Strategic Planning', location: 'Virtual - Zoom', participants: ['Rahul Desai', 'Emma Wilson'], summary: 'Completed year-end financial planning. All deliverables on track.' },
   { id: 'm10', kind: 'meeting', title: 'Operations Excellence Workshop', customerId: 'c6', date: '2026-10-24', time: '09:00', status: 'Completed', owner: 'Priya Sharma', type: 'Service Review', location: 'Dubai Office', participants: ['Priya Sharma', 'Omar Hassan'], summary: 'Reviewed operational improvements. Customer highly satisfied with progress.' },
 ];

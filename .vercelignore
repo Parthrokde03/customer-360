@@ -1,0 +1,13 @@
+.sites-runtime
+.wrangler
+.openai
+.outputs
+outputs
+work
+mobile
+.git
+.env*
+.dev.vars*
+*.pem
+dist
+.vinext

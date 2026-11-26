@@ -1,5 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {recentInteractions,leaderConnections,actionAgeing,feedbackThemes,acknowledgementPoints} from '../lib/relationship-insights.ts';
+import {reminders} from '../lib/reminders.ts';
+
+test('briefs include meetings, connects count participants once, and action age uses creation',()=>{
+ const rows=[{id:'m',kind:'meeting',title:'Review',customerId:'c',date:'2026-10-01',status:'Completed',owner:'Leader A',participants:['Leader A','Leader B']},{id:'f',kind:'feedback',title:'Feedback',customerId:'c',meetingId:'m',date:'2026-10-01',owner:'Leader A',concernTheme:'Speed',expectations:'Faster replies'},{id:'m2',kind:'meeting',title:'Visit',customerId:'c',date:'2026-10-02',status:'Completed',owner:'Leader A'},{id:'f2',kind:'feedback',title:'Again',customerId:'c',date:'2026-10-03',owner:'Leader B',concernTheme:' speed '},{id:'a',kind:'action',title:'Follow up',customerId:'c',status:'Open',createdAt:'2026-10-01T00:00:00Z',due:'2027-01-01'}];
+ assert.equal(recentInteractions(rows,'c').length,3);assert.ok(recentInteractions(rows,'c').some(r=>r.id==='m2'));
+ assert.equal(leaderConnections(rows).find(r=>r.leader==='Leader A').interactions,2);assert.equal(leaderConnections(rows).find(r=>r.leader==='Leader B').interactions,2);
+ assert.equal(actionAgeing(rows,new Date('2026-11-02T00:00:00Z')).find(r=>r.range==='31+ days').count,1);
+ assert.equal(feedbackThemes(rows,'concernTheme')[0].count,2);assert.ok(acknowledgementPoints(rows,'c').some(p=>p.includes('Faster replies')));
+});
+test('past scheduled meetings generate missing-feedback reminders; linked feedback clears them',()=>{
+ const m={id:'m',kind:'meeting',title:'Review',customerId:'c',date:'2026-10-01',status:'Scheduled'};
+ assert.ok(reminders([m],'2026-11-02').some(n=>n.id==='n-missing-m'));
+ assert.equal(reminders([m,{id:'f',kind:'feedback',title:'Notes',meetingId:'m'}],'2026-11-02').length,0);
+ assert.equal(reminders([{...m,status:'Cancelled'}],'2026-11-02').length,0);
+});
 import { canRead, canWrite, validateActionChange } from '../lib/policy.ts';
 import { validateRecord, date } from '../lib/record-validation.ts';
 import { getMonthlyFeedbackStats, getCustomerRiskMetrics, getActionsByStatus, getFeedbackByFunction, overdue } from '../lib/data.ts';

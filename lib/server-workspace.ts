@@ -31,7 +31,7 @@ export async function context() {
 }
 export async function authorizedRecords(ctx:Awaited<ReturnType<typeof context>>) {
   const raw = await ctx.db.select().from(records).where(eq(records.workspace,ctx.workspace));
-  const all:RecordItem[] = raw.map(r=>({...JSON.parse(r.data),id:r.id,kind:r.kind,version:r.updatedAt}));
+  const all:RecordItem[] = raw.map(r=>({...JSON.parse(r.data),createdAt:r.createdAt,id:r.id,kind:r.kind,version:r.updatedAt}));
   const visible = all.filter(r=>canRead(ctx.member,r,all.find(c=>c.id===r.customerId)));
   if(ctx.member.role==='action_owner') {
     for(const id of new Set(visible.map(r=>r.customerId))) {

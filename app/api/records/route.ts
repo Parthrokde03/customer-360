@@ -1,4 +1,4 @@
-import { env } from 'cloudflare:workers';
+import { env } from '../../../lib/pg-runtime';
 import { domainWrites } from '../../../lib/domain-storage';
 import { records, audit, workspaceMembers, secureFiles, type RecordItem } from '../../../db/schema';
 import { eq, and, sql } from 'drizzle-orm';
@@ -21,7 +21,7 @@ export async function POST(req:Request) {
     if(before&&parsed.version!==before.version) throw new HttpError(409,'This record changed. Refresh before editing again.');
     const parent=all.find(r=>r.id===data.customerId&&r.kind==='customer');
     if(kind!=='customer'&&!parent) throw new HttpError(400,'Select an authorized customer.');
-    const after={...data,id,kind,createdBy:before?.createdBy||member.email,updatedBy:member.email} as RecordItem;
+    const after={...data,id,kind,createdAt:before?.createdAt||new Date().toISOString(),createdBy:before?.createdBy||member.email,updatedBy:member.email} as RecordItem;
     if(before&&!canWrite(member,before,all.find(c=>c.id===before.customerId))) throw new HttpError(403,'You cannot update this record.');
     if(!canWrite(member,after,parent)) throw new HttpError(403,'Your role does not permit this operation.');
     if(!privileged(member)&&before&& (before.ownerEmail!==after.ownerEmail || !!before.sensitive!==!!after.sensitive || JSON.stringify(before.allowedEmails||[])!==JSON.stringify(after.allowedEmails||[]))) throw new HttpError(403,'Only leadership or administrators may change ownership or restricted access.');
@@ -40,12 +40,24 @@ export async function POST(req:Request) {
     }
     const now=new Date().toISOString(); const payload=JSON.stringify(after);
     const store=env.DB!;
+    const related:RecordItem[]=[];
+    if(kind==='feedback'&&data.requiresAction&&!all.some(r=>r.kind==='action'&&r.feedbackId===id)) {
+      const [owner]=await db.select().from(workspaceMembers).where(and(eq(workspaceMembers.email,String(data.actionOwnerEmail)),eq(workspaceMembers.workspace,workspace),eq(workspaceMembers.active,true)));
+      if(!owner)throw new HttpError(400,'Select an active action owner.');
+      const action:RecordItem={id:`${id}:action`,kind:'action',title:String(data.actionDescription),description:String(data.immediateAction||data.actionDescription),customerId:after.customerId,feedbackId:id,meetingId:after.meetingId,ownerEmail:owner.email,owner:owner.name,function:after.function||parent?.function,due:String(data.actionDue),priority:after.priority||'Medium',status:'Open',createdAt:now,createdBy:member.email,updatedBy:member.email,sensitive:after.sensitive,allowedEmails:after.allowedEmails};
+      if(!canWrite(member,action,parent))throw new HttpError(403,'Your role cannot create this action.');
+      related.push(action);
+    }
     const mutation=before
       ? store.prepare('UPDATE records SET data=?,customer_id=?,updated_at=? WHERE id=? AND workspace=? AND updated_at=? RETURNING id').bind(payload,kind==='customer'?null:String(data.customerId),now,id,workspace,parsed.version!)
       : store.prepare('INSERT INTO records (id,workspace,kind,customer_id,data,created_at,updated_at) VALUES (?,?,?,?,?,?,?) RETURNING id').bind(id,workspace,kind,kind==='customer'?null:String(data.customerId),payload,now,now);
-    const result=await store.batch([mutation,store.prepare('INSERT INTO audit (id,workspace,actor,record_id,operation,details,at) SELECT ?,?,?,?,?,?,? WHERE changes()>0').bind(crypto.randomUUID(),workspace,member.email,id,before?'update':'create',JSON.stringify({before:before||null,after}),now),...domainWrites(store,after,workspace,now)]);
+    const result=await store.batch([mutation,store.prepare('INSERT INTO audit (id,workspace,actor,record_id,operation,details,at) SELECT ?,?,?,?,?,?,? WHERE changes()>0').bind(crypto.randomUUID(),workspace,member.email,id,before?'update':'create',JSON.stringify({before:before||null,after}),now),...domainWrites(store,after,workspace,now),...related.flatMap(action=>[
+      store.prepare('INSERT INTO records (id,workspace,kind,customer_id,data,created_at,updated_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM records WHERE id=? AND workspace=? AND updated_at=?) ON CONFLICT(id) DO NOTHING').bind(action.id,workspace,'action',action.customerId!,JSON.stringify(action),now,now,id,workspace,now),
+      store.prepare('INSERT INTO audit (id,workspace,actor,record_id,operation,details,at) SELECT ?,?,?,?,?,?,? WHERE changes()>0').bind(crypto.randomUUID(),workspace,member.email,action.id,'create-from-feedback',JSON.stringify(action),now),
+      ...domainWrites(store,action,workspace,now)
+    ])]);
     if(!result[0].results.length) throw new HttpError(409,'This record changed. Refresh before saving.');
-    return Response.json({...after,version:now});
+    return Response.json({...after,version:now,relatedRecords:related.map(r=>({...r,version:now}))});
   } catch(e) {
     if(e instanceof z.ZodError) return Response.json({error:e.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join('; ')},{status:400});
     if(e instanceof SyntaxError) return Response.json({error:'Invalid JSON.'},{status:400});

@@ -49,6 +49,9 @@
     ".sites-runtime",
     "outputs",
     "work",
-    "mobile"
+    "mobile",
+    "worker",
+    "vite.config.ts",
+    "scripts/vite"
   ]
 }

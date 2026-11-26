@@ -9,7 +9,7 @@ export function canRead(m: Membership, r: RecordItem, customer?: RecordItem) {
   if (r.sensitive && r.createdBy !== m.email && !(Array.isArray(r.allowedEmails) && r.allowedEmails.includes(m.email))) return false;
   if (privileged(m)) return true;
   const c = r.kind === 'customer' ? r : customer;
-  if (m.role === 'function_head') return !!c && m.functions.includes(c.function || '');
+  if (m.role === 'function_head') return !!c && (m.functions.includes(c.function || '') || m.customers.includes(c.id));
   if (m.role === 'relationship_owner') return !!c && (c.ownerEmail === m.email || m.customers.includes(c.id));
   return r.kind === 'action' && r.ownerEmail === m.email;
 }

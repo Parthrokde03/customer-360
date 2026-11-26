@@ -13,7 +13,7 @@ export function WorkspaceAccess({signedIn,onChange}:{signedIn:boolean;onChange:(
     <ul>{state?.members.map(m=><li key={m.email}>{m.name} · {m.email} · {m.role}{!m.active?' (disabled)':''}
       {state.member.role==='admin'&&m.email!==state.member.email&&<button className="btn-secondary" disabled={busy} onClick={()=>post({operation:'member',data:{...m,active:!m.active}})}>{m.active?'Disable':'Enable'}</button>}</li>)}</ul>
     {state?.member.role==='admin'&&<form onSubmit={e=>{e.preventDefault();const fd=new FormData(e.currentTarget);void post({operation:'member',data:{email:fd.get('email'),name:fd.get('name'),role:fd.get('role'),functions:String(fd.get('functions')).split(',').map(s=>s.trim()).filter(Boolean),customers:String(fd.get('customers')).split(',').map(s=>s.trim()).filter(Boolean),active:true}});}}>
-      <p>Invite a colleague or update an existing member. The colleague also needs access to this private Site.</p>
+      <p>Invite a colleague or update an existing member. Ask your workspace operator to provision sign-in for a new colleague.</p>
       <label className="form-label">Name<input name="name" required className="form-input" /></label>
       <label className="form-label">Email<input name="email" type="email" required className="form-input" /></label>
       <label className="form-label">Role<select name="role" className="form-select"><option value="relationship_owner">Relationship owner</option><option value="function_head">Function head</option><option value="action_owner">Action owner</option><option value="ceo">GCC leadership</option><option value="admin">Administrator</option></select></label>

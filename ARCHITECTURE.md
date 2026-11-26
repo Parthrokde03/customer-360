@@ -4,7 +4,7 @@
 React/TypeScript on the existing Vinext/Cloudflare runtime. D1 holds records, workspace memberships, invitations, notification preferences, notification events and append-only API audit events. R2 stores evidence. Sites provides authenticated identity. Do not expose the Worker outside the trusted Sites gateway: identity headers are trusted only behind that gateway.
 
 ## Fixed workflows
-- Empty authenticated workspaces stay empty and save to D1; anonymous preview remains explicitly temporary.
+- Empty authenticated workspaces stay empty and save to D1; signed-out visitors see a login screen.
 - Organization collaboration uses explicit invitations and acceptance. Personal records retain their original workspace; joining another workspace does not migrate or expose those records.
 - Administrators manage memberships. Leadership has workspace visibility; function heads are scoped by function, relationship owners by assignment, and action owners by assigned action. Restricted records and restricted customer context require creator/explicit email grants, including for administrators.
 - Server checks cover records, search, derived notifications and evidence downloads. Mutations record attribution and an audit event in the same database transaction.
@@ -35,3 +35,8 @@ The first authenticated visitor to a personal workspace receives its administrat
 - Full accessibility certification, load testing and third-party security review are not claimed. The build currently warns about a large client bundle.
 - No real users were invited and no production customer records were created by the tests; tests use local storage only.
 
+
+## Submission readiness update — 2 November 2026
+Flagged feedback now creates a linked action atomically, with active-owner/date validation and no duplication on edit. Structured feedback and stakeholder fields are available in the forms and API. Briefs combine meetings and feedback without double counting; acknowledgement points use saved commitments and expectations. Theme reports use explicit user tags, leader connects count meeting participants, and ageing uses record creation time. Advanced search exposes all requested filters. Past scheduled meetings without feedback now generate reminders.
+
+`npm run demo` builds, initializes a clean local database safely, and runs a single loopback app/reminder process. The local runner configures reviewer credentials. Successful login creates a separate session for each browser. Signing out revokes that session. Hosted authentication uses the trusted gateway. See SUBMISSION.md for current evidence and limits.

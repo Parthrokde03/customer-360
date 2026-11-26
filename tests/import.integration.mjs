@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const {admin,teammate,feedback}=JSON.parse(readFileSync('outputs/roles-fixture.json','utf8'));
-const base=process.env.TEST_BASE||'http://127.0.0.1:5175';
+const base=process.env.TEST_BASE||'http://127.0.0.1:5176';
 async function call(user,path,body,status=200){const r=await fetch(base+path,{signal:AbortSignal.timeout(10000),method:body?'POST':'GET',headers:{'accept-encoding':'identity','oai-authenticated-user-id':user.id,'oai-authenticated-user-email':user.email,'Content-Type':'application/json',origin:base},body:body?JSON.stringify(body):undefined});const d=await r.json();assert.equal(r.status,status,JSON.stringify(d));return d;}
 await call(admin,'/api/seed',{});console.log('First import complete');
 const once=await call(admin,'/api/records');console.log('Read back',once.length);

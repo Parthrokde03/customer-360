@@ -1,4 +1,5 @@
-import { headers } from "next/headers";
+import { sql, digest } from "../lib/pg-runtime";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 export type ChatGPTUser = {
@@ -19,24 +20,10 @@ const SIGN_OUT_PATH = "/signout-with-chatgpt";
 const CALLBACK_PATH = "/callback";
 
 export async function getChatGPTUser(): Promise<ChatGPTUser | null> {
-  const requestHeaders = await headers();
-  const userId = requestHeaders.get(USER_ID_HEADER);
-  const email = requestHeaders.get(USER_EMAIL_HEADER);
-  if (!userId || !email) return null;
-
-  const encodedFullName = requestHeaders.get(USER_FULL_NAME_HEADER);
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get(USER_FULL_NAME_ENCODING_HEADER) === PERCENT_ENCODED_UTF8
-      ? safeDecodeURIComponent(encodedFullName)
-      : null;
-
-  return {
-    userId,
-    displayName: fullName ?? email,
-    email,
-    fullName,
-  };
+  const token=(await cookies()).get('customer360-session')?.value;
+  if(!token || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const [user]=await sql()`select a.email,a.name from web_sessions s join web_accounts a on a.email=s.email where s.digest=${digest(token)} and s.expires_at>now()`;
+  return user ? {userId:user.email,email:user.email,displayName:user.name,fullName:user.name} : null;
 }
 
 export async function requireChatGPTUser(

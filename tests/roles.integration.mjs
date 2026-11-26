@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import {writeFileSync} from 'node:fs';
-const base=process.env.TEST_BASE||'http://127.0.0.1:5175',suffix=Date.now();
+import {writeFileSync,mkdirSync} from 'node:fs';
+mkdirSync('outputs',{recursive:true});
+const base=process.env.TEST_BASE||'http://127.0.0.1:5176',suffix=Date.now();
 const admin={email:`qa-admin-${suffix}@example.test`,id:`qa-admin-${suffix}`};
 const teammate={email:`qa-owner-${suffix}@example.test`,id:`qa-owner-${suffix}`};
 async function call(user,path,body,status=200){const r=await fetch(base+path,{signal:AbortSignal.timeout(20000),method:body?'POST':'GET',headers:{connection:'close','oai-authenticated-user-id':user.id,'oai-authenticated-user-email':user.email,'Content-Type':'application/json',origin:base},body:body?JSON.stringify(body):undefined});const d=await r.json();console.log(path,r.status);assert.equal(r.status,status,JSON.stringify(d));return d;}

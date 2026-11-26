@@ -1,4 +1,6 @@
 'use client';
+import {FeedbackFields} from '../components/feedback-fields';
+import {recentInteractions,leaderConnections,actionAgeing,feedbackThemes,acknowledgementPoints} from '../lib/relationship-insights';
 
 import { reminders } from '../lib/reminders';
 import { DeviceAccess } from '../components/device-access';
@@ -379,7 +381,23 @@ function AttachmentList({ attachments }: { attachments?: unknown }) {
 // MAIN WORKSPACE COMPONENT
 // ============================================================================
 
-export default function Workspace({ signedIn, userName }: { signedIn: boolean; userName: string }) {
+function SignOut({ localLogin }: { localLogin: boolean }) {
+  if (localLogin) {
+    return (
+      <form action="/signout-with-chatgpt" method="post">
+        <button type="submit" className="signout-link">Sign out</button>
+      </form>
+    );
+  }
+  return <a className="signout-link" href="/signout-with-chatgpt" target="_top">Sign out</a>;
+}
+
+export default function Workspace({ signedIn, userName, userEmail, localLogin }: {
+  signedIn: boolean;
+  userName: string;
+  userEmail: string;
+  localLogin: boolean;
+}) {
   // State management
   const [rows, setRows] = useState<RecordItem[]>(signedIn ? [] : demo);
   const [page, setPage] = useState('Overview');
@@ -388,6 +406,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
   const [filter, setFilter] = useState('All');
   const [sentimentFilter, setSentimentFilter] = useState('All');
   const [ownerFilter, setOwnerFilter] = useState('All');
+  const [statusFilter,setStatusFilter]=useState('All'),[categoryFilter,setCategoryFilter]=useState('All'),[customerFilter,setCustomerFilter]=useState('All'),[stakeholderFilter,setStakeholderFilter]=useState('');
   const [functionFilter, setFunctionFilter] = useState('All');
   const [dateRangeFilter, setDateRangeFilter] = useState<{ start: string; end: string }>({ start: '', end: '' });
   const [tab, setTab] = useState('Overview');
@@ -416,7 +435,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
   const [voiceText, setVoiceText] = useState('');
 
   // Feature state: modal-local collections synced into saved record
-  const [modalStakeholders, setModalStakeholders] = useState<{ name: string; title: string; criticality: string }[]>([]);
+  const [modalStakeholders, setModalStakeholders] = useState<{ name: string; title: string; criticality: string; function?:string; location?:string; leaders?:string[] }[]>([]);
   const [modalParticipants, setModalParticipants] = useState<string[]>([]);
   const [modalAttachments, setModalAttachments] = useState<Attachment[]>([]);
   // Notifications marked read (in addition to the legacy "mark all" flag)
@@ -472,17 +491,17 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
     const refresh=async()=>{try{const r=await fetch('/api/notifications');if(r.ok&&active)setServerAlerts(await r.json() as ReturnType<typeof reminders>);}catch{/* Retry on the next poll. */}};
     void refresh();const interval=setInterval(refresh,60000);return()=>{active=false;clearInterval(interval);};
   },[signedIn,loaded,rows]);
-  useEffect(()=>{setSearchPage(1);},[query,ownerFilter,functionFilter,sentimentFilter,dateRangeFilter]);
+  useEffect(()=>{setSearchPage(1);},[query,ownerFilter,functionFilter,sentimentFilter,dateRangeFilter,statusFilter,categoryFilter,customerFilter,stakeholderFilter]);
   useEffect(()=>{
     if(sample||page!=='Search')return;
     const controller=new AbortController();setSearchBusy(true);
     const timer=setTimeout(async()=>{try{
-      const params=new URLSearchParams({q:query,ownerEmail:ownerFilter,function:functionFilter,sentiment:sentimentFilter,from:dateRangeFilter.start,to:dateRangeFilter.end,page:String(searchPage)});
+      const params=new URLSearchParams({q:query,status:statusFilter,category:categoryFilter,customerId:customerFilter,stakeholder:stakeholderFilter,leader:ownerFilter,function:functionFilter,sentiment:sentimentFilter,from:dateRangeFilter.start,to:dateRangeFilter.end,page:String(searchPage)});
       const response=await fetch('/api/search?'+params,{signal:controller.signal});if(!response.ok)throw Error('Search is temporarily unavailable.');
       setSearchResults(await response.json() as {rows:RecordItem[];total:number});
     }catch(e){if(!controller.signal.aborted)setToast((e as Error).message);}finally{if(!controller.signal.aborted)setSearchBusy(false);}},200);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[sample,page,query,ownerFilter,functionFilter,sentimentFilter,dateRangeFilter,searchPage,rows]);
+  },[sample,page,query,ownerFilter,functionFilter,sentimentFilter,dateRangeFilter,statusFilter,categoryFilter,customerFilter,stakeholderFilter,searchPage,rows]);
 
   const unreadCount = useMemo(
     () => (notificationsRead ? 0 : generatedNotifications.filter(n => !readNotifications.has(n.id)).length),
@@ -514,59 +533,8 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
   const actionStatusData = useMemo(() => getActionsByStatus(allActions), [allActions]);
   const riskMetrics = useMemo(() => getCustomerRiskMetrics(allCustomers, allActions), [allCustomers, allActions]);
 
-  // Leader-wise connects data
-  const leaderConnects = useMemo(() => {
-    const leaderMap = new Map<string, { customers: Set<string>; interactions: number; openActions: number }>();
-    allCustomers.forEach(c => {
-      if (!c.owner) return;
-      if (!leaderMap.has(c.owner)) {
-        leaderMap.set(c.owner, { customers: new Set(), interactions: 0, openActions: 0 });
-      }
-      leaderMap.get(c.owner)!.customers.add(c.id);
-    });
-    allFeedback.forEach(f => {
-      if (!f.owner) return;
-      if (!leaderMap.has(f.owner)) {
-        leaderMap.set(f.owner, { customers: new Set(), interactions: 0, openActions: 0 });
-      }
-      leaderMap.get(f.owner)!.interactions++;
-    });
-    openActions.forEach(a => {
-      if (!a.owner) return;
-      if (!leaderMap.has(a.owner)) {
-        leaderMap.set(a.owner, { customers: new Set(), interactions: 0, openActions: 0 });
-      }
-      leaderMap.get(a.owner)!.openActions++;
-    });
-    return Array.from(leaderMap.entries())
-      .map(([leader, data]) => ({
-        leader,
-        customers: data.customers.size,
-        interactions: data.interactions,
-        openActions: data.openActions,
-      }))
-      .sort((a, b) => b.interactions - a.interactions);
-  }, [allCustomers, allFeedback, openActions]);
-
-  // Action ageing data
-  const actionAgeingData = useMemo(() => {
-    const today = new Date();
-    const ranges = [
-      { range: '0-7 days', min: 0, max: 7, severity: 'green' },
-      { range: '8-14 days', min: 8, max: 14, severity: 'amber' },
-      { range: '15-30 days', min: 15, max: 30, severity: 'amber' },
-      { range: '30+ days', min: 31, max: Infinity, severity: 'red' },
-    ];
-    return ranges.map(r => {
-      const count = openActions.filter(a => {
-        if (!a.due) return false;
-        const dueDate = new Date(a.due);
-        const daysDiff = Math.floor((today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24));
-        return daysDiff >= r.min && daysDiff <= r.max;
-      }).length;
-      return { ...r, count };
-    });
-  }, [openActions]);
+  const leaderConnects=useMemo(()=>leaderConnections(rows),[rows]);
+  const actionAgeingData=useMemo(()=>actionAgeing(rows),[rows]);
 
   // Persisted membership and per-user notification state.
   const refreshWorkspace = useCallback(async () => {
@@ -577,6 +545,13 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
     if(data.preferences){setReadNotifications(new Set(data.preferences.read));setNotifyPrefs(data.preferences.prefs);}
   },[signedIn]);
   useEffect(()=>{refreshWorkspace().catch(e=>setToast(e.message));},[refreshWorkspace]);
+  useEffect(() => {
+    function checkRestoredPage(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload();
+    }
+    window.addEventListener('pageshow', checkRestoredPage);
+    return () => window.removeEventListener('pageshow', checkRestoredPage);
+  }, []);
   const savePreferences = async (read:Set<string>, prefs:Record<string,boolean>) => {
     if(!signedIn) return;
     const r=await fetch('/api/workspace',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation:'preferences',data:{read:[...read],prefs}})});
@@ -653,7 +628,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
     // Hydrate modal-local collections from the record being edited
     setModalStakeholders(
       Array.isArray(record?.additionalStakeholders)
-        ? (record!.additionalStakeholders as { name: string; title: string; criticality: string }[])
+        ? (record!.additionalStakeholders as { name: string; title: string; criticality: string; function?:string; location?:string; leaders?:string[] }[])
         : []
     );
     setModalParticipants(
@@ -722,9 +697,11 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
         (r.customerId && allCustomers.find(c => c.id === r.customerId)?.function === functionFilter);
       const matchesDateRange = (!dateRangeFilter.start || !r.date || r.date >= dateRangeFilter.start) &&
         (!dateRangeFilter.end || !r.date || r.date <= dateRangeFilter.end);
-      return matchesQuery && matchesFilter && matchesSentiment && matchesOwner && matchesFunction && matchesDateRange;
+      const parent=allCustomers.find(c=>c.id===(r.customerId||r.id));
+      const matchesExtra=page!=='Search'||((statusFilter==='All'||r.status===statusFilter)&&(categoryFilter==='All'||r.category===categoryFilter)&&(customerFilter==='All'||(r.customerId||r.id)===customerFilter)&&(!stakeholderFilter||JSON.stringify([parent?.stakeholder,parent?.additionalStakeholders]).toLowerCase().includes(stakeholderFilter.toLowerCase())));
+      return matchesQuery && matchesFilter && matchesSentiment && matchesOwner && matchesFunction && matchesDateRange && matchesExtra;
     });
-  }, [query, filter, sentimentFilter, ownerFilter, functionFilter, dateRangeFilter, allCustomers]);
+  }, [query, filter, sentimentFilter, ownerFilter, functionFilter, dateRangeFilter, allCustomers,page,statusFilter,categoryFilter,customerFilter,stakeholderFilter]);
 
   // Voice input handler using Web Speech API
   const startVoiceInput = useCallback(() => {
@@ -766,6 +743,8 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
       owner: sample ? String(fd.get('owner') || '') : (members.find(m=>m.email===fd.get('ownerEmail'))?.name || edit?.owner || member?.name),
       sensitive: fd.get('sensitive') === 'on',
       allowedEmails: String(fd.get('allowedEmails') || '').split(',').map(v=>v.trim().toLowerCase()).filter(Boolean),
+      requiresAction: fd.get('requiresAction') === 'on',
+      stakeholderLeaders: String(fd.get('stakeholderLeaders')||'').split(',').map(s=>s.trim()).filter(Boolean),
       confirmationRequired: fd.get('confirmationRequired') === 'on',
       confirmed: fd.get('confirmed') === 'on',
       ...(modal === 'customer' ? { additionalStakeholders: modalStakeholders } : {}),
@@ -789,7 +768,8 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
     try {
       let result: RecordItem;
       if (sample) {
-        result = { ...data, id: edit?.id || crypto.randomUUID(), kind: modal! };
+        result = { ...data, id: edit?.id || crypto.randomUUID(), kind: modal!,createdAt:edit?.createdAt||new Date().toISOString() };
+        if(modal==='feedback'&&data.requiresAction&&!rows.some(r=>r.kind==='action'&&r.feedbackId===result.id))result.relatedRecords=[{id:`${result.id}:action`,kind:'action',title:String(data.actionDescription),customerId:data.customerId,feedbackId:result.id,ownerEmail:data.actionOwnerEmail,owner:gccLeaders.find(l=>l.email===data.actionOwnerEmail)?.name,due:data.actionDue,status:'Open',createdAt:new Date().toISOString()}];
         setToast('Saved for this preview session. Sign in for persistent storage.');
       } else {
         const res = await fetch('/api/records', {
@@ -801,14 +781,16 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
         if (!res.ok) throw Error(String((result as any).error));
         setToast('Successfully saved to your workspace');
       }
-      setRows(old => [...old.filter(r => r.id !== result.id), result]);
+      const related=Array.isArray(result.relatedRecords)?result.relatedRecords as RecordItem[]:[];
+      delete result.relatedRecords;
+      setRows(old => [...old.filter(r => r.id !== result.id&&!related.some(a=>a.id===r.id)), result,...related]);
       setModal(null);
     } catch (e) {
       setToast((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }, [edit, modal, sample, selected, modalStakeholders, modalParticipants, modalAttachments, member, members]);
+  }, [edit, modal, sample, selected, modalStakeholders, modalParticipants, modalAttachments, member, members,rows,gccLeaders]);
 
   // Seed demo data
   const seedDemoData = useCallback(async () => {
@@ -1030,10 +1012,10 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
         <button key={f.id} className="feedback-card" onClick={() => openModal('feedback', f)}>
           <div className="feedback-card-header">
             <span className="feedback-category">{f.category}</span>
-            <Badge value={f.sentiment} size="small" />
+            <Badge value={f.sentiment||f.status} size="small" />
           </div>
           <h3>{f.title}</h3>
-          <p>{f.description?.slice(0, 120)}{(f.description?.length || 0) > 120 ? '...' : ''}</p>
+          <p>{f.description?.slice(0, 120)}{(f.description?.length || 0) > 120 ? '...' : ''}</p><details><summary>Feedback details</summary>{[['appreciation','Appreciation'],['concerns','Concerns'],['suggestions','Suggestions'],['expectations','Expectations'],['immediateAction','Immediate action']].map(([key,label])=>f[key]?<p key={key}><strong>{label}: </strong>{String(f[key])}</p>:null)}</details>
           <div className="feedback-card-footer">
             <span className="feedback-customer">{getCustomerName(f.customerId)}</span>
             <span className="feedback-date">{formatShortDate(f.date)}</span>
@@ -1211,7 +1193,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
     const customerOverdueActions = customerActions.filter(overdue);
     const customerStakeholders = (sample ? stakeholders : []).filter(s => s.customerId === selectedCustomer.id);
     const recordStakeholders = Array.isArray(selectedCustomer.additionalStakeholders)
-      ? (selectedCustomer.additionalStakeholders as { name: string; title: string; criticality: string }[])
+      ? (selectedCustomer.additionalStakeholders as { name: string; title: string; criticality: string; function?:string; location?:string; leaders?:string[] }[])
       : [];
 
     return (
@@ -1350,7 +1332,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                           <span className="activity-date">{formatShortDate(f.date)}</span>
                           <h4>{f.title}</h4>
                           <div className="activity-meta">
-                            <Badge value={f.sentiment} size="small" />
+                            <Badge value={f.sentiment||f.status} size="small" />
                             <span>{f.owner}</span>
                           </div>
                         </div>
@@ -1400,7 +1382,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                       {f.description && <p>{f.description}</p>}
                       <AttachmentList attachments={f.attachments} />
                       <div className="timeline-footer">
-                        <Badge value={f.sentiment} size="small" />
+                        <Badge value={f.sentiment||f.status} size="small" />
                         <span className="timeline-owner">
                           <Avatar name={f.owner || ''} size="xs" /> {f.owner}
                         </span>
@@ -1482,6 +1464,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                     <Avatar name={selectedCustomer.stakeholder} size="large" variant={0} />
                     <h3>{selectedCustomer.stakeholder}</h3>
                     <p>{selectedCustomer.stakeholderTitle as string}</p>
+                    <p>{String(selectedCustomer.stakeholderFunction||'')} · {String(selectedCustomer.stakeholderLocation||'')}</p><p>Criticality: {String(selectedCustomer.stakeholderCriticality||'medium')}</p><p>GCC connects: {Array.isArray(selectedCustomer.stakeholderLeaders)?selectedCustomer.stakeholderLeaders.join(', '):'Not recorded'}</p>
                     {selectedCustomer.stakeholderEmail && (
                       <a href={`mailto:${selectedCustomer.stakeholderEmail}`} className="stakeholder-contact">
                         <Mail size={14} /> {selectedCustomer.stakeholderEmail as string}
@@ -1504,6 +1487,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                     <Avatar name={s.name} size="large" variant={i + 2} />
                     <h3>{s.name}</h3>
                     <p>{s.title}</p>
+                    <p>{s.function} · {s.location}</p><p>GCC connects: {s.leaders?.join(', ')||'Not recorded'}</p>
                     <span className={`criticality-badge ${s.criticality}`}>{s.criticality}</span>
                   </div>
                 ))}
@@ -1638,14 +1622,14 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                 {/* Key Concerns */}
                 <div className="brief-section">
                   <h3><AlertCircle size={18} /> Key Concerns</h3>
-                  {customerFeedback.filter(f => f.sentiment === 'Concerned' || f.sentiment === 'Critical').length > 0 ? (
+                  {customerFeedback.filter(f => f.concerns || f.sentiment === 'Concerned' || f.sentiment === 'Critical').length > 0 ? (
                     <div className="brief-list">
                       {customerFeedback
-                        .filter(f => f.sentiment === 'Concerned' || f.sentiment === 'Critical')
+                        .filter(f => f.concerns || f.sentiment === 'Concerned' || f.sentiment === 'Critical')
                         .slice(0, 5)
                         .map(f => (
                           <div key={f.id} className="brief-item concern">
-                            <strong>{f.title}</strong>
+                            <strong>{String(f.concerns||f.title)}</strong>
                             <span className="brief-item-date">{formatShortDate(f.date)}</span>
                           </div>
                         ))}
@@ -1658,14 +1642,14 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                 {/* Recent Appreciations */}
                 <div className="brief-section">
                   <h3><Star size={18} /> Recent Appreciations</h3>
-                  {customerFeedback.filter(f => f.category === 'Appreciation').length > 0 ? (
+                  {customerFeedback.filter(f => f.appreciation || f.category === 'Appreciation').length > 0 ? (
                     <div className="brief-list">
                       {customerFeedback
-                        .filter(f => f.category === 'Appreciation')
+                        .filter(f => f.appreciation || f.category === 'Appreciation')
                         .slice(0, 3)
                         .map(f => (
                           <div key={f.id} className="brief-item appreciation">
-                            <strong>{f.title}</strong>
+                            <strong>{String(f.appreciation||f.title)}</strong>
                             <span className="brief-item-date">{formatShortDate(f.date)}</span>
                           </div>
                         ))}
@@ -1679,28 +1663,22 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                 <div className="brief-section">
                   <h3><MessagesSquare size={18} /> Last 5 Interactions</h3>
                   <div className="brief-timeline">
-                    {customerFeedback.slice(0, 5).map(f => (
+                    {recentInteractions(rows,selectedCustomer.id).map(f => (
                       <div key={f.id} className="brief-timeline-item">
                         <span className="brief-timeline-date">{formatShortDate(f.date)}</span>
-                        <span className="brief-timeline-title">{f.title}</span>
-                        <Badge value={f.sentiment} size="small" />
+                        <span className="brief-timeline-title">{f.title} · {f.kind}</span>
+                        <Badge value={f.sentiment||f.status} size="small" />
                       </div>
                     ))}
                   </div>
                 </div>
 
+                <div className="brief-section"><h3>Customer sentiment trend</h3><p>Oldest to newest recorded feedback</p>{customerFeedback.slice(0,5).reverse().map(f=><p key={f.id}>{formatShortDate(f.date)} · {f.sentiment||'Not recorded'} — {f.title}</p>)}{!customerFeedback.length&&<p>No sentiment history recorded yet.</p>}</div>
                 {/* Meeting Preparation Checklist */}
                 <div className="brief-section checklist-section">
                   <h3><CheckSquare size={18} /> Meeting Preparation Checklist</h3>
                   <div className="brief-checklist">
-                    {[
-                      'Review all open commitments with their owners',
-                      'Acknowledge any unresolved concerns',
-                      'Prepare closure evidence for completed actions',
-                      'Confirm understanding of customer expectations',
-                      'Identify topics for discussion',
-                      'Review recent appreciations to acknowledge',
-                    ].map((item, i) => (
+                    {acknowledgementPoints(rows,selectedCustomer.id).map((item, i) => (
                       <label key={i} className="checklist-item">
                         <input type="checkbox" />
                         <span>{item}</span>
@@ -1846,7 +1824,8 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
             </button>
             
             <span className="divider" />
-            <Avatar name={userName} size="small" />
+            {signedIn && <button type="button" title="Open Administration" aria-label="Open Administration" onClick={() => navigateTo('Administration')}><Avatar name={userName} size="small" /></button>}
+            <SignOut localLogin={localLogin} />
           </div>
         </header>
 
@@ -2388,10 +2367,10 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                             <Badge value={c.sentiment} size="small" />
                           </div>
                           <h3>{c.title}</h3>
-                          <p>{c.stakeholder} · {c.owner}</p>
+                          <p>{[c.stakeholder, c.owner].filter(Boolean).join(' · ')}</p>
                           <div className="brief-card-stats">
                             <span className={customerOverdue.length > 0 ? 'warning' : ''}>
-                              {customerOpenActions.length} open actions
+                              {customerOpenActions.length} open action{customerOpenActions.length === 1 ? '' : 's'}
                               {customerOverdue.length > 0 && ` · ${customerOverdue.length} overdue`}
                             </span>
                           </div>
@@ -2564,10 +2543,11 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                       </div>
                     </section>
 
+                    {(['concernTheme','improvementTheme','appreciationTheme'] as const).map(field=><section className="analytics-card" key={field}><h3>{field==='concernTheme'?'Repeated concerns':field==='improvementTheme'?'Top improvement themes':'Customer appreciation themes'}</h3><p>Counts from explicitly tagged feedback{field==='concernTheme'?' appearing at least twice':''}.</p>{feedbackThemes(allFeedback,field).filter(t=>field!=='concernTheme'||t.count>1).map(t=><p key={t.theme}>{t.theme} <strong>{t.count}</strong></p>)}{!feedbackThemes(allFeedback,field).filter(t=>field!=='concernTheme'||t.count>1).length&&<p>No matching themes recorded yet.</p>}</section>)}
                     {/* Leader-wise Customer Connects */}
                     <section className="analytics-card">
                       <h3>Leader-wise Customer Connects</h3>
-                      <p>Interactions by GCC relationship owner</p>
+                      <p>Completed meetings by organizer and participant, plus standalone feedback. Linked feedback is not double-counted.</p>
                       <div className="leader-connects">
                         {leaderConnects.map((l, i) => (
                           <div key={l.leader} className="leader-connect-row">
@@ -2580,7 +2560,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                             </div>
                             <div className="leader-stats">
                               <span className="leader-stat">{l.interactions} interactions</span>
-                              <span className="leader-stat">{l.openActions} open actions</span>
+                              <span className="leader-stat">{l.openActions} open action{l.openActions === 1 ? '' : 's'}</span>
                             </div>
                           </div>
                         ))}
@@ -2948,11 +2928,8 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                     {signedIn && (
                       <div className="admin-section">
                         <h3>Account</h3>
-                        <p>
-                          <a href="/signout-with-chatgpt" target="_top" className="signout-link">
-                            Sign out of your workspace
-                          </a>
-                        </p>
+                        <p>Signed in as {userEmail}</p>
+                        <SignOut localLogin={localLogin} />
                       </div>
                     )}
                   </section>
@@ -2979,11 +2956,18 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                     </div>
                   </div>
 
+                  <div className="advanced-filters"><div className="filter-row">
+                  <label className="filter-item">Customer / business unit<select value={customerFilter} onChange={e=>setCustomerFilter(e.target.value)}><option value="All">All customers</option>{allCustomers.map(c=><option key={c.id} value={c.id}>{c.title}</option>)}</select></label>
+                  <label className="filter-item">Stakeholder<input value={stakeholderFilter} onChange={e=>setStakeholderFilter(e.target.value)} placeholder="Stakeholder name"/></label>
+                  <label className="filter-item">Status<select value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}>{['All','Open','In Progress','Delayed','Closed','Scheduled','Completed','Cancelled','Rescheduled','Under Review','Resolved'].map(v=><option key={v}>{v}</option>)}</select></label>
+                  <label className="filter-item">Issue category<select value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}>{['All',...feedbackCategories].map(v=><option key={v}>{v}</option>)}</select></label>
+                  <button onClick={()=>{setStatusFilter('All');setCategoryFilter('All');setCustomerFilter('All');setStakeholderFilter('');}}>Clear additional filters</button>
+                  </div></div>
                   {/* Advanced Filters */}
                   <div className="advanced-filters">
                     <div className="filter-row">
                       <label className="filter-item">
-                        <span>Owner</span>
+                        <span>GCC leader / owner</span>
                         <select value={ownerFilter} onChange={e => setOwnerFilter(e.target.value)}>
                           <option value="All">All Owners</option>
                           {gccLeaders.map(l => (
@@ -3231,6 +3215,9 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                     />
                   </label>
 
+                  {([['stakeholderTitle','Designation'],['stakeholderFunction','Stakeholder function'],['stakeholderLocation','Stakeholder location']] as const).map(([key,label])=><label className="form-label" key={key}>{label}<input name={key} defaultValue={String(edit?.[key]||'')} className="form-input"/></label>)}
+                  <label className="form-label">Stakeholder criticality<select name="stakeholderCriticality" defaultValue={String(edit?.stakeholderCriticality||'medium')} className="form-select">{['low','medium','high','executive'].map(v=><option key={v}>{v}</option>)}</select></label>
+                  <label className="form-label">GCC leaders who interacted (comma separated)<input name="stakeholderLeaders" defaultValue={Array.isArray(edit?.stakeholderLeaders)?edit.stakeholderLeaders.join(', '):''} className="form-input"/></label>
                   {/* Additional Stakeholders Management */}
                   <div className="form-label">
                     <span>Additional Stakeholders</span>
@@ -3257,6 +3244,8 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                             }}
                             className="form-input"
                           />
+                          {(['function','location'] as const).map(key=><input key={key} aria-label={`Stakeholder ${key}`} placeholder={key} value={s[key]||''} onChange={e=>setModalStakeholders(old=>old.map((v,i)=>i===idx?{...v,[key]:e.target.value}:v))} className="form-input"/>)}
+                          <input aria-label="GCC leaders who interacted" placeholder="GCC leaders, comma separated" value={(s.leaders||[]).join(',')} onChange={e=>setModalStakeholders(old=>old.map((v,i)=>i===idx?{...v,leaders:e.target.value.split(',')}:v))} className="form-input"/>
                           <select
                             value={s.criticality}
                             onChange={e => {
@@ -3345,6 +3334,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
               )}
 
               {/* Feedback-specific fields */}
+              {modal==='feedback'&&<FeedbackFields key={edit?.id||'new'} record={edit} members={gccLeaders.map(l=>({email:l.email,name:l.name}))}/>}
               {modal === 'feedback' && (captureMode === 'detailed' || edit) && (
                 <>
                   <label className="form-label">
@@ -3383,7 +3373,7 @@ export default function Workspace({ signedIn, userName }: { signedIn: boolean; u
                         defaultValue={edit?.type || 'General Discussion'}
                         className="form-select"
                       >
-                        {meetingTypes.map(t => (
+                        {[...meetingTypes, ...(edit?.type && !meetingTypes.includes(String(edit.type)) ? [String(edit.type)] : [])].map(t => (
                           <option key={t}>{t}</option>
                         ))}
                       </select>
