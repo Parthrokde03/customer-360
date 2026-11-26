@@ -9,11 +9,11 @@ test('feedback requires a customer and nonblank summary',()=>{
 });
 function Picker(){const [selected,select]=useState(''),[query,search]=useState('');return <CustomerPicker customers={[{id:'one',title:'Finance'}]} {...{selected,select,query,search}}/>;}
 test('selection collapses the picker and Change reopens it',async()=>{
- await render(<Picker/>);await fireEvent.press(screen.getByRole('button',{name:'Finance'}));expect(screen.queryByLabelText('Find a customer')).toBeNull();
- await fireEvent.press(screen.getByRole('button',{name:'Change customer'}));expect(screen.getByLabelText('Find a customer')).toBeTruthy();
+ await render(<Picker/>);await fireEvent.press(screen.getByRole('button',{name:'Finance'}));expect(screen.queryByLabelText('Search customers')).toBeNull();
+ await fireEvent.press(screen.getByRole('button',{name:'Change customer'}));expect(screen.getByLabelText('Search customers')).toBeTruthy();
 });
 test('no-match state keeps the search field',async()=>{
- await render(<Picker/>);await fireEvent.changeText(screen.getByLabelText('Find a customer'),'unknown');expect(screen.getByText('No matching customers')).toBeTruthy();expect(screen.getByDisplayValue('unknown')).toBeTruthy();
+ await render(<Picker/>);await fireEvent.changeText(screen.getByLabelText('Search customers'),'unknown');expect(screen.getByText('No matching customers')).toBeTruthy();expect(screen.getByDisplayValue('unknown')).toBeTruthy();
 });
 
-jest.mock('lucide-react-native',()=>({Inbox:()=>null,X:()=>null}));
+jest.mock('lucide-react-native',()=>({Inbox:()=>null,X:()=>null,Search:()=>null,ChevronRight:()=>null}));
