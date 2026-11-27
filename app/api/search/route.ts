@@ -23,7 +23,7 @@ export async function GET(req:Request) {
     }
     // Match user-visible text only, never JSON keys or hidden customer fields.
     const text=(alias:string,fields:string[])=>fields.map(f=>`COALESCE(json_extract(${alias}.data,'$.${f}'),'')`).join(" || ' ' || ");
-    if(q){where.push(`(strpos(lower(${text('r',['title','description','concerns','appreciation','suggestions','expectations','immediateAction','closure','progressNotes','summary','stakeholder','customerRepresentative','owner','category','theme','location','customerParticipants','customerResponse','decision'])}),?)>0 OR strpos(lower(COALESCE(json_extract(c.data,'$.title'),'')),?)>0)`);args.push(q,q);}
+    if(q){where.push(`(strpos(lower(${text('r',['title','description','concerns','appreciation','suggestions','expectations','immediateAction','closure','progressNotes','summary','stakeholder','customerRepresentative','owner','category','theme','location','customerParticipants','customerResponse','decision','raisedBy'])}),?)>0 OR strpos(lower(COALESCE(json_extract(c.data,'$.title'),'')),?)>0)`);args.push(q,q);}
     for(const key of ['sentiment','status','priority','category','ownerEmail']) {const value=params.get(key);if(value&&value!=='All'){where.push(`json_extract(r.data,'$.${key}')=?`);args.push(value);}}
     if(params.get('function')&&params.get('function')!=='All'){where.push("COALESCE(json_extract(r.data,'$.function'),json_extract(c.data,'$.function'))=?");args.push(params.get('function'));}
     for(const [key,op] of [['from','>='],['to','<=']]) {const value=params.get(key);if(value){where.push(`COALESCE(json_extract(r.data,'$.date'),json_extract(r.data,'$.due')) ${op} ?`);args.push(value);}}

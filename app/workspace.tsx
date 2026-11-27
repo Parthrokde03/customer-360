@@ -1330,7 +1330,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         {items.map(d => { const action = followUpFor(d); return (
           <button key={d.id} type="button" className={`discussion-item ${String(d.status || 'Open').toLowerCase()}`} onClick={() => openModal('discussion', d)}>
             <span className="discussion-item-head"><strong>{d.title}</strong><Badge value={d.status || 'Open'} size="small" /></span>
-            <span className="discussion-item-meta">{d.customerRepresentative ? `With ${String(d.customerRepresentative)} · ` : ''}{pointTarget(d)} · noted {formatShortDate(d.date)}{d.owner ? ` by ${d.owner}` : ''}</span>
+            <span className="discussion-item-meta">{d.customerRepresentative ? `With ${String(d.customerRepresentative)} · ` : ''}{pointTarget(d)} · noted {formatShortDate(d.date)}{(d.raisedBy || d.owner) ? ` by ${String(d.raisedBy || d.owner)}` : ''}</span>
             {!!d.customerResponse && <span className="discussion-item-text"><b>Customer response:</b> {String(d.customerResponse)}</span>}
             {!!d.decision && <span className="discussion-item-text"><b>Decision:</b> {String(d.decision)}</span>}
             {action && <span className="discussion-item-action"><ListTodo size={12} /> Follow-up: {action.owner || 'Unassigned'} · due {formatShortDate(action.due)} · {action.status}</span>}
@@ -1554,7 +1554,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       {!!f.decision && <p><b>Decision:</b> {String(f.decision)}</p>}
                       <div className="timeline-footer">
                         <Badge value={f.status} size="small" />
-                        <span className="timeline-owner"><Avatar name={f.owner || ''} size="xs" /> {f.owner}</span>
+                        <span className="timeline-owner"><Avatar name={String(f.raisedBy || f.owner || '')} size="xs" /> {String(f.raisedBy || f.owner || '')}</span>
                         <button className="timeline-action" onClick={() => openModal('discussion', f)}><Edit2 size={12} /> Edit</button>
                       </div>
                     </div>
@@ -3614,7 +3614,9 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               <div className="form-row">
                 <label className="form-label">
                   <FieldLabel required={modal === 'action'}>{modal === 'action' ? 'Action Owner' : modal === 'discussion' ? 'Raised by' : 'Relationship / Meeting Owner'}</FieldLabel>
-                  <select 
+                  {modal === 'discussion' ? (
+                    <input name="raisedBy" maxLength={200} autoComplete="off" placeholder="Type a name" defaultValue={String(edit?.raisedBy || edit?.owner || member?.name || '')} className="form-input" />
+                  ) : <select 
                     required={modal === 'action'}
                     name={sample ? "owner" : "ownerEmail"} 
                     defaultValue={sample ? edit?.owner || selectedCustomer?.owner || '' : edit?.ownerEmail || (lockedCustomerOwner || modal === 'discussion' ? member?.email : selectedCustomer?.ownerEmail) || ''}
@@ -3624,7 +3626,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     {gccLeaders.filter(l => !lockedCustomerOwner || l.email === (edit?.ownerEmail || member?.email)).map(l => (
                       <option key={l.id} value={sample ? l.name : l.email}>{l.name}</option>
                     ))}
-                  </select>
+                  </select>}
                 </label>
                 {modal !== 'customer' && (
                   <label className="form-label">
