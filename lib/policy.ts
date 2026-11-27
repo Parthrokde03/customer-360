@@ -23,8 +23,13 @@ export function validateActionChange(before: RecordItem | undefined, after: Reco
   if (after.status === 'Closed' && (!after.closure?.trim() || (after.confirmationRequired && !after.confirmed))) throw new ValidationError('Closure notes and required customer confirmation are required.');
   if (member.role === 'action_owner') {
     if (!before) throw new ValidationError('Only leadership or relationship managers may assign actions.');
-    for (const field of ['ownerEmail', 'owner', 'customerId', 'feedbackId', 'meetingId', 'due', 'priority', 'confirmationRequired', 'sensitive', 'allowedEmails']) {
-      if (JSON.stringify(before[field] ?? (field==='allowedEmails'?[]:field==='sensitive'?false:undefined)) !== JSON.stringify(after[field] ?? (field==='allowedEmails'?[]:field==='sensitive'?false:undefined))) throw new ValidationError('Action owners may update progress, evidence and closure only.');
+    // Allowlist: everything except progress, closure, confirmation and evidence must stay exactly as assigned.
+    const editable = new Set(['status', 'progressNotes', 'closure', 'confirmed', 'attachments', 'id', 'kind', 'version', 'createdAt', 'createdBy', 'updatedBy', 'updatedAt']);
+    const blank = (v: unknown) => v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && v.length === 0);
+    const norm = (v: unknown) => blank(v) ? null : JSON.stringify(v);
+    const b = before as Record<string, unknown>, a = after as Record<string, unknown>;
+    for (const field of new Set([...Object.keys(b), ...Object.keys(a)])) {
+      if (!editable.has(field) && norm(b[field]) !== norm(a[field])) throw new ValidationError('Action owners may update progress, evidence and closure only.');
     }
     if (before.status === 'Closed' && after.status !== 'Closed') throw new ValidationError('A manager must reopen a closed action.');
   }

@@ -56,6 +56,9 @@ test('closure cannot bypass existing confirmation or assigned ownership',()=>{
 test('server rejects invalid dates and statuses; accepts escalation',()=>{
   assert.equal(date.safeParse('2026-02-30').success,false);
   assert.equal(date.safeParse('2028-02-29').success,true);
+  assert.equal(validateRecord('action',{...action,due:''}).due,undefined);
+  assert.equal(validateRecord('action',{...action,due:undefined}).due,undefined);
+  assert.throws(()=>validateRecord('action',{...action,due:'2026-02-30'}));
   assert.throws(()=>validateRecord('action',{...action,status:'Anything'}));
   assert.throws(()=>validateRecord('action',{...action,ownerEmail:undefined}));
   assert.equal(validateRecord('escalation',{title:'Incident',customerId:'c1',date:'2026-11-01',status:'Open'}).status,'Open');
@@ -84,4 +87,15 @@ test('analytics group feedback by customer and prefer the feedback function',asy
  assert.deepEqual(getFeedbackByCustomer(feedback,customers).map(c=>[c.id,c.count,c.concerned]),[['c1',2,1],['c2',1,0]]);
  assert.deepEqual(Object.fromEntries(getFeedbackByFunction(feedback,customers).map(f=>[f.function,f.count])),{IT:1,Finance:1,HR:1});
  assert.deepEqual(getFeedbackByFunction([],customers),[]);
+});
+
+test('action owners can only change progress, closure, confirmation and evidence',async()=>{
+ const {validateActionChange}=await import('../lib/policy.ts');
+ const ao={email:'ao@example.test',name:'AO',role:'action_owner',functions:[],customers:[],active:true};
+ const before={id:'a',kind:'action',title:'Send report',description:'Weekly',customerId:'c',ownerEmail:'ao@example.test',owner:'AO',due:'2026-12-05',priority:'Medium',status:'Open',sensitive:false,allowedEmails:[]};
+ for(const change of [{title:'Renamed'},{description:'Changed'},{function:'HR'},{due:'2027-01-01'},{priority:'Critical'}])
+  assert.throws(()=>validateActionChange(before,{...before,...change},ao),/progress, evidence and closure/);
+ // Form round-trips send empty values for untouched fields; those are not changes.
+ validateActionChange(before,{...before,status:'In Progress',progressNotes:'Drafted',function:'',requiresAction:false,stakeholderLeaders:[]},ao);
+ validateActionChange(before,{...before,status:'Closed',closure:'Done',attachments:[{id:'f'}]},ao);
 });

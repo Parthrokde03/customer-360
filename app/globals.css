@@ -5690,3 +5690,4 @@ html:has(.modal-backdrop), body:has(.modal-backdrop) { overflow: hidden; }
 .read-only-role [data-create]{display:none!important}
 
 .topbar kbd, header kbd, kbd{white-space:nowrap}
+.assigned-note{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:var(--surface-2,#f1f5f4);color:var(--text-2,#4b5a57);font-size:13px;line-height:1.45}

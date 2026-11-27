@@ -392,6 +392,7 @@ function AttachmentList({ attachments }: { attachments?: unknown }) {
 // MAIN WORKSPACE COMPONENT
 // ============================================================================
 
+const ASSIGNEE_FIELDS = new Set(['status', 'progressNotes', 'closure', 'confirmed', 'attachments']);
 const ROLE_LABELS: Record<string, string> = { admin: 'Administrator', ceo: 'GCC leadership', function_head: 'Function head', relationship_owner: 'Relationship owner', action_owner: 'Action owner' };
 function roleLabel(role: string) { return ROLE_LABELS[role] ?? role; }
 
@@ -456,6 +457,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [member, setMember] = useState<Membership | null>(null);
   const gccLeaders = sample ? demoLeaders : members.filter(m=>m.active).map(m=>({id:m.email,name:m.name,email:m.email,role:m.role,department:m.functions.join(', ')}));
   // Only leadership may hand a customer to someone else; other roles stay the owner of what they create.
+  const assignedOnly = !sample && modal === 'action' && member?.role === 'action_owner';
   const lockedCustomerOwner = !sample && modal === 'customer' && !!member && member.role !== 'admin' && member.role !== 'ceo';
   const [viewMode, setViewMode] = useState<'table' | 'card'>('table');
   const [captureMode, setCaptureMode] = useState<'quick' | 'detailed'>('quick');
@@ -787,6 +789,11 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
       ...(modal === 'meeting' ? { participants: modalParticipants } : {}),
       ...(modal === 'action' || modal === 'feedback' ? { attachments: modalAttachments } : {}),
     } as RecordItem;
+    // Action owners may only move progress, closure, confirmation and evidence; keep everything else as assigned.
+    if (assignedOnly && edit) {
+      for (const key of Object.keys(data)) if (!ASSIGNEE_FIELDS.has(key)) delete (data as Record<string, unknown>)[key];
+      Object.assign(data, { ...edit, status: data.status, progressNotes: data.progressNotes, closure: data.closure, confirmed: data.confirmed, attachments: data.attachments });
+    }
 
     // Validation
     if (modal === 'action' && data.status === 'Closed') {
@@ -826,7 +833,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
     } finally {
       setBusy(false);
     }
-  }, [edit, modal, sample, selected, modalStakeholders, modalParticipants, modalAttachments, member, members,rows,gccLeaders]);
+  }, [edit, modal, sample, selected, modalStakeholders, modalParticipants, modalAttachments, member, members,rows,gccLeaders,assignedOnly]);
 
   // Archive (soft-delete) a record; server hides archived records from GET.
   const archiveRecord = useCallback(async (record: RecordItem) => {
@@ -3223,7 +3230,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               </div>
             )}
 
-            <form onSubmit={handleSave}>
+            <form onSubmit={handleSave} ref={el => { if (el && assignedOnly) el.querySelectorAll<HTMLInputElement>('[name]').forEach(i => { if (!ASSIGNEE_FIELDS.has(i.name)) i.disabled = true; }); }}>
+              {assignedOnly && <p className="assigned-note">You can update the status, progress notes, closure remarks, customer confirmation and evidence. The rest is set by the person who assigned this action.</p>}
               {!sample && <fieldset><legend>Record visibility</legend>
                 <label><input type="checkbox" name="sensitive" defaultChecked={!!edit?.sensitive} /> Restricted to creator and explicitly allowed members</label>
                 <label className="form-label">Allowed member emails (comma separated)<input className="form-input" name="allowedEmails" defaultValue={Array.isArray(edit?.allowedEmails)?edit.allowedEmails.join(', '):''} /></label>
