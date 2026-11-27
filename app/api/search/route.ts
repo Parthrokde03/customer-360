@@ -15,7 +15,7 @@ export async function GET(req:Request) {
     if(params.get('customerId')&&params.get('customerId')!=='All'){where.push('(r.customer_id=? OR r.id=?)');args.push(params.get('customerId'),params.get('customerId'));}
     if(params.get('stakeholder')){// A record that names its customer representative matches on that person only; others fall back to the customer's stakeholders.
       const who=params.get('stakeholder')!.toLowerCase();
-      where.push("(CASE WHEN COALESCE(json_extract(r.data,'$.customerRepresentative'),'')<>'' THEN strpos(lower(json_extract(r.data,'$.customerRepresentative')),?)>0 ELSE (strpos(lower(COALESCE(json_extract(COALESCE(c.data,r.data),'$.stakeholder'),'')),?)>0 OR strpos(lower(COALESCE(json_extract(r.data,'$.customerParticipants'),'')),?)>0 OR EXISTS(SELECT 1 FROM json_each(COALESCE(c.data,r.data),'$.additionalStakeholders') s WHERE strpos(lower(json_extract(s.value,'$.name')),?)>0)) END)");args.push(who,who,who,who);}
+      where.push("(CASE WHEN COALESCE(json_extract(r.data,'$.customerRepresentative'),'')<>'' THEN strpos(lower(json_extract(r.data,'$.customerRepresentative')),?)>0 WHEN COALESCE(json_extract(r.data,'$.customerParticipants'),'')<>'' THEN strpos(lower(json_extract(r.data,'$.customerParticipants')),?)>0 ELSE (strpos(lower(COALESCE(json_extract(COALESCE(c.data,r.data),'$.stakeholder'),'')),?)>0 OR EXISTS(SELECT 1 FROM json_each(COALESCE(c.data,r.data),'$.additionalStakeholders') s WHERE strpos(lower(json_extract(s.value,'$.name')),?)>0)) END)");args.push(who,who,who,who);}
     const leader=params.get('leader');
     if(leader&&leader!=='All'){
       const person=await env.DB!.prepare('SELECT name FROM workspace_members WHERE email=? AND workspace=?').bind(leader,workspace).first<{name:string}>();

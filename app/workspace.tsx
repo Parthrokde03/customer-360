@@ -732,7 +732,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
       const matchesDateRange = (!dateRangeFilter.start || !r.date || r.date >= dateRangeFilter.start) &&
         (!dateRangeFilter.end || !r.date || r.date <= dateRangeFilter.end);
       const parent=allCustomers.find(c=>c.id===(r.customerId||r.id));
-      const matchesExtra=page!=='Search'||((statusFilter==='All'||r.status===statusFilter)&&(categoryFilter==='All'||r.category===categoryFilter)&&(customerFilter==='All'||(r.customerId||r.id)===customerFilter)&&(!stakeholderFilter||(r.customerRepresentative?String(r.customerRepresentative):JSON.stringify([parent?.stakeholder,parent?.additionalStakeholders,r.customerParticipants])).toLowerCase().includes(stakeholderFilter.toLowerCase())));
+      const matchesExtra=page!=='Search'||((statusFilter==='All'||r.status===statusFilter)&&(categoryFilter==='All'||r.category===categoryFilter)&&(customerFilter==='All'||(r.customerId||r.id)===customerFilter)&&(!stakeholderFilter||(r.customerRepresentative?String(r.customerRepresentative):r.customerParticipants?String(r.customerParticipants):JSON.stringify([parent?.stakeholder,parent?.additionalStakeholders])).toLowerCase().includes(stakeholderFilter.toLowerCase())));
       return matchesQuery && matchesFilter && matchesSentiment && matchesOwner && matchesFunction && matchesDateRange && matchesExtra;
     });
   }, [query, filter, sentimentFilter, ownerFilter, functionFilter, dateRangeFilter, allCustomers,page,statusFilter,categoryFilter,customerFilter,stakeholderFilter]);
@@ -1157,8 +1157,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 <span>{getCustomerName(m.customerId)}</span>
                 <span className="separator">·</span>
                 <span>{m.type || 'Meeting'}</span>
-                <span className="separator">·</span>
-                <span>{m.location || 'TBD'}</span>
+                {!!m.location && <><span className="separator">·</span><span>{String(m.location)}</span></>}
                 {!!m.customerParticipants && <><span className="separator">·</span><span>Customer: {String(m.customerParticipants)}</span></>}
               </div>
               {!!m.summary && <p className="meeting-summary">{String(m.summary).slice(0, 160)}{String(m.summary).length > 160 ? '…' : ''}</p>}
@@ -1914,7 +1913,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   }
                 }}
               />
-              <kbd>⌘K</kbd>
+              <kbd suppressHydrationWarning>{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
             </label>
             
             <button className="quick-add" onClick={() => openModal('feedback')}>
@@ -3089,7 +3088,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       <span className="eyebrow">SEARCH RESULTS</span>
                       <div className="page-header-row">
                         <div>
-                          <h1>Search: "{query}"</h1>
+                          <h1>{query ? <>Search: &ldquo;{query}&rdquo;</> : 'Search & History'}</h1>
                           <p>Results from across your workspace.</p>
                         </div>
                         <button className="btn-secondary" onClick={() => navigateTo('Overview')}>
@@ -3371,7 +3370,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                             }}
                             className="form-input"
                           />
-                          {(['function','location'] as const).map(key=><input key={key} aria-label={`Stakeholder ${key}`} placeholder={key} value={s[key]||''} onChange={e=>setModalStakeholders(old=>old.map((v,i)=>i===idx?{...v,[key]:e.target.value}:v))} className="form-input"/>)}
+                          {(['function','location'] as const).map(key=><input key={key} aria-label={`Stakeholder ${key}`} placeholder={key==='function'?'Function':'Location'} value={s[key]||''} onChange={e=>setModalStakeholders(old=>old.map((v,i)=>i===idx?{...v,[key]:e.target.value}:v))} className="form-input"/>)}
                           <input aria-label="GCC leaders who interacted" placeholder="GCC leaders, comma separated" value={(s.leaders||[]).join(',')} onChange={e=>setModalStakeholders(old=>old.map((v,i)=>i===idx?{...v,leaders:e.target.value.split(',')}:v))} className="form-input"/>
                           <select
                             value={s.criticality}
@@ -3382,6 +3381,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                             }}
                             className="form-select"
                           >
+                            <option value="low">Low</option>
                             <option value="medium">Medium</option>
                             <option value="high">High</option>
                             <option value="executive">Executive</option>
