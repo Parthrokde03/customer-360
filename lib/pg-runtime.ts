@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import {createHash} from 'node:crypto';
 let client: ReturnType<typeof postgres>;
-export function sql(){return client ??= postgres(process.env.DATABASE_URL!,{max:2,prepare:false,idle_timeout:10});}
+export function sql(){return client ??= postgres(process.env.DATABASE_URL!,{max:2,prepare:false,idle_timeout:10,connect_timeout:10});}
 export const digest=(value:string)=>createHash('sha256').update(value).digest('hex');
 class Statement {
   args:unknown[]=[];
