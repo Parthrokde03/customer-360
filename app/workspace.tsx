@@ -1,5 +1,6 @@
 'use client';
 import {FeedbackFields} from '../components/feedback-fields';
+import { FieldLabel } from '../components/req';
 import {recentInteractions,leaderConnections,actionAgeing,feedbackThemes,acknowledgementPoints} from '../lib/relationship-insights';
 
 import { reminders } from '../lib/reminders';
@@ -3326,12 +3327,12 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               </fieldset>}
               {/* Title / Summary Field */}
               <label className="form-label">
-                {modal === 'customer' ? 'Customer / Business Unit Name' :
+                <FieldLabel>{modal === 'customer' ? 'Customer / Business Unit Name' :
                  modal === 'feedback' ? 'What did you discuss?' :
                  modal === 'meeting' ? 'Meeting Title' :
                  modal === 'escalation' ? 'Escalation Title' :
                  modal === 'discussion' ? 'Point to raise with the customer' :
-                 'Action Title'}
+                 'Action Title'}</FieldLabel>
                 <div className="textarea-with-voice">
                   <textarea
                     autoFocus
@@ -3369,7 +3370,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               {/* Customer Selection (for non-customer modals) */}
               {modal !== 'customer' && !selectedCustomer && (
                 <label className="form-label">
-                  Customer
+                  <FieldLabel>Customer</FieldLabel>
                   <select 
                     required 
                     name="customerId" 
@@ -3513,7 +3514,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               {/* Common owner/date fields */}
               <div className="form-row">
                 <label className="form-label">
-                  {modal === 'action' ? 'Action Owner' : modal === 'discussion' ? 'Raised by' : 'Relationship / Meeting Owner'}
+                  <FieldLabel required={modal === 'action'}>{modal === 'action' ? 'Action Owner' : modal === 'discussion' ? 'Raised by' : 'Relationship / Meeting Owner'}</FieldLabel>
                   <select 
                     required={modal === 'action'}
                     name={sample ? "owner" : "ownerEmail"} 
@@ -3528,7 +3529,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 </label>
                 {modal !== 'customer' && (
                   <label className="form-label">
-                    {modal === 'action' ? 'Due Date' : modal === 'discussion' ? 'Noted on' : 'Date'}
+                    <FieldLabel required={modal !== 'action'}>{modal === 'action' ? 'Due Date' : modal === 'discussion' ? 'Noted on' : 'Date'}</FieldLabel>
                     <input 
                       required={modal !== 'action'}
                       type="date"

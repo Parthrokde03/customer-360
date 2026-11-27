@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { FieldLabel } from './req';
 import { KeyRound, Mail, ShieldCheck, UserPlus, UserX, UserCheck, Copy, Check, X, Pencil } from 'lucide-react';
 import type { Membership } from '../lib/policy';
 import { businessFunctions } from '../lib/data';
@@ -166,8 +167,8 @@ export function WorkspaceAccess({ signedIn, onChange, customers = [] }: { signed
         <form className="team-invite-form" onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
           <div className="team-form-title">{draft.existing ? <><Pencil size={16} /> Edit access for {draft.name}</> : <><UserPlus size={16} /> Invite a colleague</>}</div>
           <div className="team-form-grid">
-            <label className="form-label">Full name<input name="name" required className="form-input" defaultValue={draft.name} placeholder="Priya Sharma" /></label>
-            <label className="form-label">Work email<input name="email" type="email" required className="form-input" defaultValue={draft.email} disabled={draft.existing} placeholder="name@welspun.com" /></label>
+            <label className="form-label"><FieldLabel>Full name</FieldLabel><input name="name" required className="form-input" defaultValue={draft.name} placeholder="Priya Sharma" /></label>
+            <label className="form-label"><FieldLabel>Work email</FieldLabel><input name="email" type="email" required className="form-input" defaultValue={draft.email} disabled={draft.existing} placeholder="name@welspun.com" /></label>
             <label className="form-label team-span">Role
               <select name="role" className="form-select" value={draft.role} onChange={e => setDraft({ ...draft, role: e.target.value })}>
                 {ROLES.map(([v, label, hint]) => <option key={v} value={v}>{label} — {hint}</option>)}

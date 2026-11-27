@@ -5713,3 +5713,8 @@ html:has(.modal-backdrop), body:has(.modal-backdrop) { overflow: hidden; }
 .discussion-outcome .form-hint{margin:0;font-size:12px;opacity:.7}
 @media (max-width:600px){.discussion-check{flex-wrap:wrap}.discussion-check .chip-btn{margin-left:28px}}
 @media print{.discussion-check .chip-btn,.discussion-add{display:none}}
+/* Mandatory field marker */
+.label-text{display:inline}
+.req{color:#d14343;font-weight:700}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .req{color:#ff7b72}}
+:root[data-theme="dark"] .req{color:#ff7b72}

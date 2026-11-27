@@ -1,3 +1,4 @@
+import { FieldLabel } from '../components/req';
 import Workspace from './workspace';
 import { headers } from 'next/headers';
 import { chatGPTSignInPath, getChatGPTUser } from './chatgpt-auth';
@@ -42,11 +43,11 @@ export default async function Page({ searchParams }: {
             {params.login === 'expired' && <p role="alert" className="login-error">Your temporary password has expired. Ask your administrator to send a new one.</p>}
             {params.loggedOut === '1' && <p role="status" className="login-note">You’ve signed out.</p>}
             <label className="form-label">
-              Work email
+              <FieldLabel>Work email</FieldLabel>
               <input className="form-input" type="email" name="email" autoComplete="username" placeholder="name@welspun.com" required />
             </label>
             <label className="form-label">
-              Password
+              <FieldLabel>Password</FieldLabel>
               <input className="form-input" type="password" name="password" autoComplete="current-password" placeholder="Enter your password" required />
             </label>
             <button className="btn-primary" type="submit">Sign in</button>
