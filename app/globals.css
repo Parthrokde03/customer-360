@@ -5691,3 +5691,25 @@ html:has(.modal-backdrop), body:has(.modal-backdrop) { overflow: hidden; }
 
 .topbar kbd, header kbd, kbd{white-space:nowrap}
 .assigned-note{margin:0 0 12px;padding:10px 12px;border-radius:8px;background:var(--surface-2,#f1f5f4);color:var(--text-2,#4b5a57);font-size:13px;line-height:1.45}
+/* Discussion points */
+.discussion-list{display:flex;flex-direction:column;gap:var(--space-2,8px);margin-bottom:var(--space-4,16px)}
+.discussion-item{display:flex;flex-direction:column;gap:4px;width:100%;text-align:left;padding:12px 14px;background:var(--bg-elevated);border:1px solid var(--border-light);border-radius:10px;cursor:pointer;font:inherit;color:inherit}
+.discussion-item:hover{border-color:var(--border)}
+.discussion-item.open{box-shadow:inset 3px 0 0 #d9a441}
+.discussion-item.discussed{box-shadow:inset 3px 0 0 #5b8def}
+.discussion-item.closed{box-shadow:inset 3px 0 0 #4e9a74}
+.discussion-item-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.discussion-item-meta{font-size:12px;opacity:.7}
+.discussion-item-text{font-size:13px;line-height:1.45}
+.discussion-item-action{display:inline-flex;align-items:center;gap:4px;font-size:12px;opacity:.85}
+.discussion-heading{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.7;margin:12px 0 8px}
+.discussion-check{display:flex;align-items:center;gap:10px}
+.discussion-check>span{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.discussion-check small{font-size:12px;opacity:.7}
+.discussion-check .chip-btn{flex-shrink:0}
+.discussion-add{margin-top:10px}
+.discussion-outcome{border:1px solid var(--border-light);border-radius:10px;padding:12px 14px;margin:8px 0 12px;display:flex;flex-direction:column;gap:10px}
+.discussion-outcome legend{font-size:13px;font-weight:600;padding:0 4px}
+.discussion-outcome .form-hint{margin:0;font-size:12px;opacity:.7}
+@media (max-width:600px){.discussion-check{flex-wrap:wrap}.discussion-check .chip-btn{margin-left:28px}}
+@media print{.discussion-check .chip-btn,.discussion-add{display:none}}

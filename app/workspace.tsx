@@ -8,7 +8,7 @@ import { WorkspaceAccess } from '../components/workspace-access';
 import type { Membership } from '../lib/policy';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import {
-  LayoutDashboard, Building2, MessagesSquare, MessageSquareText, ListTodo, FileText,
+  LayoutDashboard, Building2, MessagesSquare, MessageSquareText, ListTodo, ListChecks, FileText,
   ChartNoAxesCombined, CalendarDays, Bell, Settings, Search, Plus, ChevronDown,
   ArrowUpRight, ArrowRight, ArrowLeft, MoreHorizontal, PanelLeftClose, Check, Clock,
   TriangleAlert, X, Download, ShieldCheck, CheckCircle2, Users, Activity, Sparkles,
@@ -486,6 +486,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const getCustomerName = (id?: string) => allCustomers.find(c=>c.id===id)?.title || 'Customer';
   const allActions = useMemo(() => rows.filter(r => r.kind === 'action'), [rows]);
   const allFeedback = useMemo(() => rows.filter(r => r.kind === 'feedback'), [rows]);
+  const allDiscussions = useMemo(() => rows.filter(r => r.kind === 'discussion').sort((a, b) => (a.date || '').localeCompare(b.date || '') || String(a.createdAt || '').localeCompare(String(b.createdAt || ''))), [rows]);
   const allMeetings = useMemo(() => rows.filter(r => r.kind === 'meeting').sort((a, b) => (a.date || '').localeCompare(b.date || '')), [rows]);
   
   const overdueActions = useMemo(() => allActions.filter(overdue), [allActions]);
@@ -1191,6 +1192,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             </div>
             <span className="row-actions">
               {m.status==='Completed' && !allFeedback.some(f=>f.meetingId===m.id) && <span role="button" tabIndex={0} className="chip-btn primary" onClick={ev=>{ev.stopPropagation();openModal('feedback',{id:'',kind:'feedback',title:'',customerId:m.customerId,meetingId:m.id,date:m.date});}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}><MessageSquarePlus size={14} /> Capture feedback</span>}
+              {m.status !== 'Completed' && m.status !== 'Cancelled' && <span role="button" tabIndex={0} data-create className="chip-btn" onClick={ev=>{ev.stopPropagation();openModal('discussion',{id:'',kind:'discussion',title:'',customerId:m.customerId,meetingId:m.id,status:'Open'});}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}><ListChecks size={14} /> Add point{(() => { const n = allDiscussions.filter(d => d.meetingId === m.id && (d.status || 'Open') === 'Open').length; return n ? ` (${n})` : ''; })()}</span>}
               <span role="button" tabIndex={0} className="chip-btn" onClick={(e) => { e.stopPropagation(); openCustomerProfile(m.customerId!); setTab('Brief'); }} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}>
                 <FileText size={14} /> Brief
               </span>
@@ -1262,6 +1264,27 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
       .sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
     const customerActions = allActions.filter(a => a.customerId === selectedCustomer.id);
     const customerMeetings = allMeetings.filter(m => m.customerId === selectedCustomer.id);
+    const customerDiscussions = allDiscussions.filter(d => d.customerId === selectedCustomer.id);
+    const pendingPoints = customerDiscussions.filter(d => d.status === 'Open' || !d.status);
+    const answeredPoints = customerDiscussions.filter(d => d.status && d.status !== 'Open').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    const meetingFor = (d: RecordItem) => customerMeetings.find(m => m.id === d.meetingId);
+    const todayStr = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    const nextMeeting = customerMeetings.find(m => m.status !== 'Cancelled' && m.status !== 'Completed' && String(m.date || '') >= todayStr);
+    const pointTarget = (d: RecordItem) => { const m = meetingFor(d); if (!m) return nextMeeting ? `Next meeting · ${formatShortDate(nextMeeting.date)}` : 'Next meeting'; return m.status === 'Completed' && (d.status || 'Open') === 'Open' ? `Carried forward from ${formatShortDate(m.date)}` : `${m.title} · ${formatShortDate(m.date)}`; };
+    const followUpFor = (d: RecordItem) => allActions.find(a => a.id === `${d.id}:action`);
+    const renderDiscussionList = (items: RecordItem[]) => items.length ? (
+      <div className="discussion-list">
+        {items.map(d => { const action = followUpFor(d); return (
+          <button key={d.id} type="button" className={`discussion-item ${String(d.status || 'Open').toLowerCase()}`} onClick={() => openModal('discussion', d)}>
+            <span className="discussion-item-head"><strong>{d.title}</strong><Badge value={d.status || 'Open'} size="small" /></span>
+            <span className="discussion-item-meta">{d.customerRepresentative ? `With ${String(d.customerRepresentative)} · ` : ''}{pointTarget(d)} · noted {formatShortDate(d.date)}{d.owner ? ` by ${d.owner}` : ''}</span>
+            {!!d.customerResponse && <span className="discussion-item-text"><b>Customer response:</b> {String(d.customerResponse)}</span>}
+            {!!d.decision && <span className="discussion-item-text"><b>Decision:</b> {String(d.decision)}</span>}
+            {action && <span className="discussion-item-action"><ListTodo size={12} /> Follow-up: {action.owner || 'Unassigned'} · due {formatShortDate(action.due)} · {action.status}</span>}
+          </button>
+        ); })}
+      </div>
+    ) : <p className="brief-empty">No discussion points yet.</p>;
     const customerOpenActions = customerActions.filter(a => a.status !== 'Closed' && a.status !== 'Cancelled');
     const customerOverdueActions = customerActions.filter(overdue);
     const customerStakeholders = (sample ? stakeholders : []).filter(s => s.customerId === selectedCustomer.id);
@@ -1322,6 +1345,9 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             <button data-create className="btn-secondary" onClick={() => openModal('meeting')}>
               <CalendarDays size={16} /> Schedule Meeting
             </button>
+            <button data-create className="btn-secondary" onClick={() => openModal('discussion')}>
+              <ListChecks size={16} /> Add Discussion Point
+            </button>
             <button className="btn-primary" onClick={() => setTab('Brief')}>
               <FileText size={16} /> Prepare Brief
             </button>
@@ -1341,7 +1367,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
 
         {/* Profile Tabs */}
         <div className="profile-tabs">
-          {['Overview', 'Timeline', 'Feedback', 'Actions', 'Stakeholders', 'Analytics', 'Brief'].map(t => (
+          {['Overview', 'Timeline', 'Feedback', 'Discussions', 'Actions', 'Stakeholders', 'Analytics', 'Brief'].map(t => (
             <button 
               key={t} 
               className={`profile-tab ${tab === t ? 'active' : ''}`}
@@ -1461,7 +1487,26 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 </button>
               </div>
               <div className="timeline">
-                {customerFeedback.map((f, i) => (
+                {[...customerFeedback, ...answeredPoints].sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.createdAt || '').localeCompare(String(a.createdAt || ''))).map((f, i) => f.kind === 'discussion' ? (
+                  <div key={f.id} className="timeline-item">
+                    <div className="timeline-line" />
+                    <div className="timeline-dot"><ListChecks size={16} /></div>
+                    <div className="timeline-content">
+                      <div className="timeline-header">
+                        <span className="timeline-date">{formatDate(f.date)}</span>
+                        <Badge value="Discussion point" size="small" variant="category" />
+                      </div>
+                      <h4>{f.title}</h4>
+                      {!!f.customerResponse && <p><b>Customer response:</b> {String(f.customerResponse)}</p>}
+                      {!!f.decision && <p><b>Decision:</b> {String(f.decision)}</p>}
+                      <div className="timeline-footer">
+                        <Badge value={f.status} size="small" />
+                        <span className="timeline-owner"><Avatar name={f.owner || ''} size="xs" /> {f.owner}</span>
+                        <button className="timeline-action" onClick={() => openModal('discussion', f)}><Edit2 size={12} /> Edit</button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
                   <div key={f.id} className="timeline-item">
                     <div className="timeline-line" />
                     <div className="timeline-dot">
@@ -1516,6 +1561,23 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 </div>
               </div>
               {renderFeedbackList(filterRecords(customerFeedback))}
+            </section>
+          )}
+
+          {tab === 'Discussions' && (
+            <section className="profile-section">
+              <div className="section-header">
+                <h2>Discussion Points</h2>
+                <div className="section-actions">
+                  <button data-create className="btn-primary" onClick={() => openModal('discussion')}>
+                    <Plus size={16} /> Add Discussion Point
+                  </button>
+                </div>
+              </div>
+              <h3 className="discussion-heading">To raise ({pendingPoints.length})</h3>
+              {renderDiscussionList(pendingPoints)}
+              <h3 className="discussion-heading">Discussed ({answeredPoints.length})</h3>
+              {renderDiscussionList(answeredPoints)}
             </section>
           )}
 
@@ -1698,6 +1760,31 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     </div>
                   </div>
                 </div>
+
+                {/* Points to raise */}
+                <div className="brief-section checklist-section">
+                  <h3><ListChecks size={18} /> Points to Raise ({pendingPoints.length})</h3>
+                  {pendingPoints.length ? (
+                    <div className="brief-checklist">
+                      {pendingPoints.map(d => (
+                        <div key={d.id} className="checklist-item discussion-check">
+                          <input type="checkbox" aria-label={`Raised: ${d.title}`} checked={!!briefTicks[selectedCustomer.id+'|point|'+d.id]} onChange={()=>toggleBriefTick(selectedCustomer.id+'|point|'+d.id)} />
+                          <span><strong>{d.title}</strong><small>{d.customerRepresentative ? `With ${String(d.customerRepresentative)} · ` : ''}{pointTarget(d)}</small></span>
+                          <button type="button" className="chip-btn" onClick={() => openModal('discussion', d)}>Record outcome</button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="brief-empty">No pending discussion points.</p>}
+                  <button type="button" data-create className="btn-secondary discussion-add" onClick={() => openModal('discussion')}><Plus size={14} /> Add discussion point</button>
+                </div>
+
+                {/* Customer responses */}
+                {answeredPoints.length > 0 && (
+                  <div className="brief-section">
+                    <h3><MessagesSquare size={18} /> Previous Customer Responses</h3>
+                    {renderDiscussionList(answeredPoints.slice(0, 5))}
+                  </div>
+                )}
 
                 {/* Open Commitments */}
                 <div className="brief-section">
@@ -3195,10 +3282,11 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                    modal === 'action' ? 'TRACK COMMITMENTS' :
                    modal === 'meeting' ? 'SCHEDULE INTERACTION' :
                    modal === 'escalation' ? 'ESCALATE CRITICAL ISSUE' :
+                   modal === 'discussion' ? 'PLAN THE NEXT CONVERSATION' :
                    'MANAGE CUSTOMER'}
                 </span>
                 <h2 id="modal-title">
-                  {edit ? 'Update' : modal === 'feedback' ? 'Capture Feedback' : 'Create'} {modal !== 'feedback' ? modal : ''}
+                  {modal === 'discussion' ? (edit?.id ? 'Update discussion point' : 'Add discussion point') : <>{edit ? 'Update' : modal === 'feedback' ? 'Capture Feedback' : 'Create'} {modal !== 'feedback' ? modal : ''}</>}
                 </h2>
               </div>
               <button 
@@ -3242,6 +3330,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                  modal === 'feedback' ? 'What did you discuss?' :
                  modal === 'meeting' ? 'Meeting Title' :
                  modal === 'escalation' ? 'Escalation Title' :
+                 modal === 'discussion' ? 'Point to raise with the customer' :
                  'Action Title'}
                 <div className="textarea-with-voice">
                   <textarea
@@ -3254,6 +3343,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     placeholder={
                       modal === 'feedback' 
                         ? 'Key takeaways, feedback, and what matters next…'
+                        : modal === 'discussion'
+                        ? 'Topic, issue or question you want to raise in the next meeting…'
                         : modal === 'action'
                         ? 'Describe the commitment or action item...'
                         : 'Enter a descriptive title'
@@ -3293,21 +3384,21 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 </label>
               )}
 
-              {modal === 'feedback' && (
+              {(modal === 'feedback' || modal === 'discussion') && (
                 <label className="form-label">
-                  Customer representative
-                  <input name="customerRepresentative" list="customer-representatives" defaultValue={String(edit?.customerRepresentative || '')} maxLength={200} placeholder="Who gave this feedback?" className="form-input" />
+                  {modal === 'discussion' ? 'Contact person (optional)' : 'Customer representative'}
+                  <input name="customerRepresentative" list="customer-representatives" defaultValue={String(edit?.customerRepresentative || '')} maxLength={200} placeholder={modal === 'discussion' ? 'Who should this be raised with?' : 'Who gave this feedback?'} className="form-input" />
                   <datalist id="customer-representatives">
                     {[...new Set((selectedCustomer ? [selectedCustomer] : allCustomers).flatMap(c => [c.stakeholder, ...(Array.isArray(c.additionalStakeholders) ? (c.additionalStakeholders as { name: string }[]).map(s => s.name) : [])]).filter(Boolean).map(String))].map(n => <option key={n} value={n} />)}
                   </datalist>
                 </label>
               )}
 
-              {modal === 'feedback' && (
+              {(modal === 'feedback' || modal === 'discussion') && (
                 <label className="form-label">
-                  Linked meeting (optional)
+                  {modal === 'discussion' ? 'Raise in meeting' : 'Linked meeting (optional)'}
                   <select name="meetingId" defaultValue={String(edit?.meetingId || '')} className="form-select">
-                    <option value="">Not linked to a meeting</option>
+                    <option value="">{modal === 'discussion' ? 'Next meeting with this customer' : 'Not linked to a meeting'}</option>
                     {allMeetings.filter(m => m.status !== 'Cancelled' && (!selectedCustomer || m.customerId === selectedCustomer.id)).slice().reverse().map(m => (
                       <option key={m.id} value={m.id}>{formatShortDate(m.date)} · {m.title}{selectedCustomer ? '' : ` · ${getCustomerName(m.customerId)}`}{m.type ? ` (${m.type})` : ''}</option>
                     ))}
@@ -3422,7 +3513,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               {/* Common owner/date fields */}
               <div className="form-row">
                 <label className="form-label">
-                  {modal === 'action' ? 'Action Owner' : 'Relationship / Meeting Owner'}
+                  {modal === 'action' ? 'Action Owner' : modal === 'discussion' ? 'Raised by' : 'Relationship / Meeting Owner'}
                   <select 
                     required={modal === 'action'}
                     name={sample ? "owner" : "ownerEmail"} 
@@ -3437,7 +3528,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 </label>
                 {modal !== 'customer' && (
                   <label className="form-label">
-                    {modal === 'action' ? 'Due Date' : 'Date'}
+                    {modal === 'action' ? 'Due Date' : modal === 'discussion' ? 'Noted on' : 'Date'}
                     <input 
                       required={modal !== 'action'}
                       type="date"
@@ -3567,6 +3658,30 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               )}
 
               {modal==='meeting' && <><label className="form-label">Time<input type="time" name="time" defaultValue={edit?.time||'09:00'} className="form-input" /></label><label className="form-label">Customer participants<input name="customerParticipants" defaultValue={String(edit?.customerParticipants||'')} className="form-input" /></label><label className="form-label">Discussion summary<textarea name="summary" defaultValue={edit?.summary} className="form-textarea" /></label></>}
+              {modal === 'discussion' && (
+                <fieldset className="discussion-outcome">
+                  <legend>Outcome (fill in during or after the meeting)</legend>
+                  <label className="form-label">Status
+                    <select name="status" defaultValue={String(edit?.status || 'Open')} className="form-select">
+                      <option value="Open">Open · to be raised</option>
+                      <option value="Discussed">Discussed · follow-up pending</option>
+                      <option value="Closed">Closed · resolved</option>
+                    </select>
+                  </label>
+                  <label className="form-label">Customer response<textarea name="customerResponse" defaultValue={String(edit?.customerResponse || '')} placeholder="What did the customer say?" className="form-textarea" /></label>
+                  <label className="form-label">Decision taken<textarea name="decision" defaultValue={String(edit?.decision || '')} placeholder="What was agreed?" className="form-textarea" /></label>
+                  <div className="form-row">
+                    <label className="form-label">Follow-up action owner
+                      <select name="actionOwnerEmail" defaultValue={String(edit?.actionOwnerEmail || '')} disabled={!!edit?.id && rows.some(r => r.id === `${edit.id}:action`)} className="form-select">
+                        <option value="">No follow-up action</option>
+                        {gccLeaders.map(l => <option key={l.id} value={l.email}>{l.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="form-label">Expected closure date<input type="date" name="actionDue" defaultValue={String(edit?.actionDue || '')} disabled={!!edit?.id && rows.some(r => r.id === `${edit.id}:action`)} className="form-input" /></label>
+                  </div>
+                  <p className="form-hint">{edit?.id && rows.some(r => r.id === `${edit.id}:action`) ? 'A follow-up action is already tracked under Actions.' : 'Choosing an owner creates a tracked action when you mark the point Discussed or Closed.'}</p>
+                </fieldset>
+              )}
               {modal==='action' && <label className="form-label">Progress notes<textarea name="progressNotes" defaultValue={String(edit?.progressNotes||'')} className="form-textarea" /></label>}
               {/* Action-specific fields */}
               {modal === 'action' && (
@@ -3723,7 +3838,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     ? 'Preview changes last for this session.'
                     : 'Securely saved to your private workspace.'}
                 </span>
-                {edit?.id && ['action', 'feedback', 'meeting', 'escalation'].includes(modal || '') && (
+                {edit?.id && ['action', 'feedback', 'meeting', 'escalation', 'discussion'].includes(modal || '') && (
                   archiveTarget?.id === edit.id ? (
                     <span className="archive-confirm" role="group" aria-label="Confirm archive">
                       <span>Archive this {modal}?</span>
@@ -3735,7 +3850,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   )
                 )}
                 <button className="btn-primary" disabled={busy || (!sample && !loaded)}>
-                  {busy ? 'Saving...' : `Save ${modal}`}
+                  {busy ? 'Saving...' : modal === 'discussion' ? 'Save discussion point' : `Save ${modal}`}
                   <ArrowRight size={15} />
                 </button>
               </div>

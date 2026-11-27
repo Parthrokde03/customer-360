@@ -3,7 +3,7 @@ export function recentInteractions(rows:RecordItem[],customerId:string){
  const records=rows.filter(r=>r.customerId===customerId);
  const linked=new Set(records.filter(r=>r.kind==='feedback').map(r=>r.meetingId));
  const today=new Date().toLocaleDateString('en-CA');
- return records.filter(r=>r.kind==='feedback'||r.kind==='meeting'&&r.status!=='Cancelled'&&String(r.date||'')<=today&&!linked.has(r.id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,5);
+ return records.filter(r=>r.kind==='feedback'||r.kind==='discussion'&&!!r.status&&r.status!=='Open'||r.kind==='meeting'&&r.status!=='Cancelled'&&String(r.date||'')<=today&&!linked.has(r.id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,5);
 }
 export function leaderConnections(rows:RecordItem[]){
  const leaders=new Map<string,{customers:Set<string>;interactions:number;openActions:number}>();

@@ -99,3 +99,16 @@ test('action owners can only change progress, closure, confirmation and evidence
  validateActionChange(before,{...before,status:'In Progress',progressNotes:'Drafted',function:'',requiresAction:false,stakeholderLeaders:[]},ao);
  validateActionChange(before,{...before,status:'Closed',closure:'Done',attachments:[{id:'f'}]},ao);
 });
+
+test('discussion points need an outcome before closing and a closure date for follow-ups; briefs and reminders surface them',async()=>{
+ const {validateRecord}=await import('../lib/record-validation.ts');
+ const base={title:'Raise invoice SLA',customerId:'c',date:'2026-11-20',status:'Open'};
+ assert.equal(validateRecord('discussion',base).status,'Open');
+ assert.throws(()=>validateRecord('discussion',{...base,status:'Discussed'}),/customer response or decision/);
+ assert.throws(()=>validateRecord('discussion',{...base,status:'Pending'}));
+ assert.throws(()=>validateRecord('discussion',{...base,status:'Discussed',decision:'Weekly review',actionOwnerEmail:'a@x.com'}),/closure date/);
+ assert.equal(validateRecord('discussion',{...base,status:'Closed',customerResponse:'Agreed',actionOwnerEmail:'a@x.com',actionDue:'2026-12-01'}).status,'Closed');
+ const rows=[{id:'m',kind:'meeting',title:'QBR',customerId:'c',date:'2026-11-29',status:'Scheduled'},{id:'d1',kind:'discussion',title:'Open point',customerId:'c',date:'2026-11-20',status:'Open'},{id:'d2',kind:'discussion',title:'Done point',customerId:'c',date:'2026-11-21',status:'Closed',decision:'ok'}];
+ assert.match(reminders(rows,'2026-11-28').find(a=>a.record.id==='m').title,/1 point to raise/);
+ assert.deepEqual(recentInteractions(rows,'c').map(r=>r.id),['d2']);
+});
