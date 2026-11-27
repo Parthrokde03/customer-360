@@ -251,7 +251,7 @@ function EmptyState({
       <h3>{title}</h3>
       <p>{description}</p>
       {action && (
-        <button className="btn-primary" onClick={onAction}>
+        <button data-create className="btn-primary" onClick={onAction}>
           <Plus size={16} /> {action}
         </button>
       )}
@@ -1312,7 +1312,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             <button className="btn-secondary" onClick={() => openModal('customer', selectedCustomer)}>
               <Edit2 size={16} /> Edit
             </button>
-            <button className="btn-secondary" onClick={() => openModal('meeting')}>
+            <button data-create className="btn-secondary" onClick={() => openModal('meeting')}>
               <CalendarDays size={16} /> Schedule Meeting
             </button>
             <button className="btn-primary" onClick={() => setTab('Brief')}>
@@ -1449,7 +1449,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             <section className="profile-section">
               <div className="section-header">
                 <h2>Interaction Timeline</h2>
-                <button className="btn-primary" onClick={() => openModal('feedback')}>
+                <button data-create className="btn-primary" onClick={() => openModal('feedback')}>
                   <Plus size={16} /> Add Interaction
                 </button>
               </div>
@@ -1503,7 +1503,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     <option value="Concerned">Concerned</option>
                     <option value="Critical">Critical</option>
                   </select>
-                  <button className="btn-primary" onClick={() => openModal('feedback')}>
+                  <button data-create className="btn-primary" onClick={() => openModal('feedback')}>
                     <Plus size={16} /> Capture Feedback
                   </button>
                 </div>
@@ -1529,7 +1529,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   >
                     Board
                   </button>
-                  <button className="btn-primary" onClick={() => openModal('action')}>
+                  <button data-create className="btn-primary" onClick={() => openModal('action')}>
                     <Plus size={16} /> Create Action
                   </button>
                 </div>
@@ -1670,7 +1670,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <button className="btn-secondary" onClick={() => window.print()}>
                     <Download size={16} /> Print / Save PDF
                   </button>
-                  <button className="btn-primary" onClick={() => openModal('meeting')}>
+                  <button data-create className="btn-primary" onClick={() => openModal('meeting')}>
                     <CalendarDays size={16} /> Schedule Meeting
                   </button>
                 </div>
@@ -1846,7 +1846,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   // ============================================================================
 
   return (
-    <div className={`app ${collapsed ? 'collapsed' : ''}`}>
+    <div className={`app ${collapsed ? 'collapsed' : ''} ${!sample && member?.role === 'action_owner' ? 'read-only-role' : ''}`}>
       {/* Sidebar */}
       <aside className="sidebar">
         <a className="brand" href="/">
@@ -1918,7 +1918,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               <kbd suppressHydrationWarning>{typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
             </label>
             
-            <button className="quick-add" onClick={() => openModal('feedback')}>
+            <button data-create className="quick-add" onClick={() => openModal('feedback')}>
               <Plus size={16} />
             </button>
             
@@ -2002,7 +2002,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                           <span className="date-pill">
                             <CalendarDays size={15} /> {new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric' })}
                           </span>
-                          <button className="btn-primary" onClick={() => openModal('feedback')}>
+                          <button data-create className="btn-primary" onClick={() => openModal('feedback')}>
                             <Plus size={17} /> Capture Feedback
                           </button>
                         </div>
@@ -2167,7 +2167,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       {upcomingMeetings.length === 0 && (
                         <div className="widget-empty">
                           <p>No upcoming meetings scheduled.</p>
-                          <button type="button" className="btn-secondary" onClick={() => openModal('meeting')}>
+                          <button data-create type="button" className="btn-secondary" onClick={() => openModal('meeting')}>
                             <CalendarDays size={14} /> Schedule a meeting
                           </button>
                         </div>
@@ -2221,7 +2221,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                             <h1>Customer 360°</h1>
                             <p>Every conversation connected. Every commitment accounted for.</p>
                           </div>
-                          <button className="btn-primary" onClick={() => openModal('customer')}>
+                          <button data-create className="btn-primary" onClick={() => openModal('customer')}>
                             <Plus size={16} /> Add Customer
                           </button>
                         </div>
@@ -2287,7 +2287,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                           <h1>Action Tracker</h1>
                           <p>Track commitments, ensure accountability, build trust.</p>
                         </div>
-                        <button className="btn-primary" onClick={() => openModal('action')}>
+                        <button data-create className="btn-primary" onClick={() => openModal('action')}>
                           <Plus size={16} /> Create Action
                         </button>
                       </div>
@@ -2386,7 +2386,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                           <h1>Feedback Hub</h1>
                           <p>Every conversation captured. Every insight preserved.</p>
                         </div>
-                        <button className="btn-primary" onClick={() => openModal('feedback')}>
+                        <button data-create className="btn-primary" onClick={() => openModal('feedback')}>
                           <Plus size={16} /> Capture Feedback
                         </button>
                       </div>
@@ -2438,7 +2438,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                           <h1>{page}</h1>
                           <p>{page === 'Calendar' ? 'See every customer meeting at a glance.' : 'Schedule, prepare, and follow up on customer meetings.'}</p>
                         </div>
-                        <button className="btn-primary" onClick={() => openModal('meeting')}>
+                        <button data-create className="btn-primary" onClick={() => openModal('meeting')}>
                           <Plus size={16} /> Schedule Meeting
                         </button>
                       </div>
@@ -2847,7 +2847,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                           <h1>Escalations</h1>
                           <p>Critical issues requiring leadership attention and resolution.</p>
                         </div>
-                        <button className="btn-primary" onClick={() => openModal('escalation')}>
+                        <button data-create className="btn-primary" onClick={() => openModal('escalation')}>
                           <Plus size={16} /> Raise Escalation
                         </button>
                       </div>
@@ -3157,7 +3157,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
           <Building2 size={20} />
           <span>Customers</span>
         </button>
-        <button className="mobile-capture" onClick={() => openModal('feedback')}>
+        <button data-create className="mobile-capture" onClick={() => openModal('feedback')}>
           <Plus size={24} />
           <span>Capture</span>
         </button>

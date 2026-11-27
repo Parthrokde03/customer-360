@@ -5685,3 +5685,6 @@ html:has(.modal-backdrop), body:has(.modal-backdrop) { overflow: hidden; }
 .team-invite-form legend { font-weight: 600; margin-bottom: 6px; }
 .team-chips { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .team-chips .team-check { margin-top: 0; }
+
+/* Action owners update assigned actions only; creation controls would always be refused. */
+.read-only-role [data-create]{display:none!important}
