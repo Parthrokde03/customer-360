@@ -36,6 +36,8 @@ export async function POST(req:Request) {
       after.owner=owner.name;
     }
     if(kind==='action') validateActionChange(before,after,member);
+    // Record when an action was closed so the brief can tell on-time from late delivery.
+    if(kind==='action'){ if(after.status==='Closed') after.closedAt=before?.status==='Closed'&&before.closedAt?before.closedAt:new Date().toISOString(); else delete after.closedAt; }
     for(const [field,sourceKind] of [['feedbackId','feedback'],['meetingId','meeting']] as const) {
       if (!after[field]) continue;
       const source = all.find(r => r.id === after[field] && r.kind === sourceKind && r.customerId === after.customerId);

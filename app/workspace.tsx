@@ -1,6 +1,7 @@
 'use client';
 import {FeedbackFields} from '../components/feedback-fields';
 import { FieldLabel } from '../components/req';
+import { STAGES, NEEDS_OUTCOME, discussionStage, deadlineState, stageToStatus, automaticSummary, briefFacts } from '../lib/brief';
 import {recentInteractions,leaderConnections,actionAgeing,feedbackThemes,acknowledgementPoints} from '../lib/relationship-insights';
 
 import { reminders } from '../lib/reminders';
@@ -429,6 +430,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [modal, setModal] = useState<string | null>(null);
   const [edit, setEdit] = useState<RecordItem | null>(null);
   const [toast, setToast] = useState('');
+  const [briefSummary, setBriefSummary] = useState<Record<string, { text: string; source: string } | 'loading'>>({});
   const [busy, setBusy] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<RecordItem | null>(null);
   const [loaded, setLoaded] = useState(!signedIn);
@@ -679,6 +681,55 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
     );
   }, []);
 
+  // Executive summary for the brief: AI when available, otherwise written from the same facts.
+  const loadBriefSummary = useCallback(async (id: string) => {
+    setBriefSummary(prev => ({ ...prev, [id]: 'loading' }));
+    const local = () => ({ text: automaticSummary(briefFacts(rows, id, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }))), source: 'automatic' });
+    if (sample) { setBriefSummary(prev => ({ ...prev, [id]: local() })); return; }
+    try {
+      const res = await fetch('/api/brief-summary', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ customerId: id }) });
+      const body = await apiJson<{ summary?: string; source?: string; error?: string }>(res);
+      if (!res.ok || !body.summary) throw Error(body.error || 'Summary unavailable');
+      setBriefSummary(prev => ({ ...prev, [id]: { text: body.summary!, source: body.source || 'automatic' } }));
+    } catch {
+      setBriefSummary(prev => ({ ...prev, [id]: local() }));
+    }
+  }, [rows, sample]);
+  useEffect(() => {
+    if (tab === 'Brief' && selected && loaded && !briefSummary[selected]) void loadBriefSummary(selected);
+  }, [tab, selected, loaded, briefSummary, loadBriefSummary]);
+
+  // Meeting tracker: move a discussion point between stages, asking for the outcome where a stage needs it.
+  const moveDiscussionStage = useCallback(async (d: RecordItem, stage: string) => {
+    const hasOutcome = !!String(d.customerResponse || '').trim() || !!String(d.decision || '').trim();
+    const hasAction = rows.some(r => r.id === `${d.id}:action`);
+    const needsOwner = stage === 'Action Required' && !hasAction && !String(d.actionOwnerName || d.actionOwnerEmail || '').trim();
+    if ((NEEDS_OUTCOME.has(stage) && !hasOutcome) || needsOwner) {
+      openModal('discussion', { ...d, stage });
+      setToast(needsOwner ? 'Record the response and name the action owner to move this point.' : 'Record the customer response or decision to move this point.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = { ...d, stage, status: stageToStatus(stage) };
+      let result: RecordItem;
+      if (sample) result = data;
+      else {
+        const res = await fetch('/api/records', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: d.id, version: d.version, kind: 'discussion', data }) });
+        result = await apiJson<RecordItem>(res);
+        if (!res.ok) throw Error(String((result as { error?: string }).error));
+      }
+      const related = Array.isArray(result.relatedRecords) ? result.relatedRecords as RecordItem[] : [];
+      delete result.relatedRecords;
+      setRows(old => [...old.filter(r => r.id !== result.id && !related.some(a => a.id === r.id)), result, ...related]);
+      setToast(`Moved to ${stage}`);
+    } catch (e) {
+      setToast((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, [rows, sample, openModal]);
+
   // Notification read helpers
   const isNotifRead = useCallback(
     (id: string) => notificationsRead || readNotifications.has(id),
@@ -797,6 +848,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
       Object.assign(data, { ...edit, status: data.status, progressNotes: data.progressNotes, closure: data.closure, confirmed: data.confirmed, attachments: data.attachments });
     }
 
+    if (modal === 'discussion' && data.stage) data.status = stageToStatus(String(data.stage));
     // Validation
     if (modal === 'action' && data.status === 'Closed') {
       if (!data.closure) {
@@ -1729,8 +1781,28 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
             </section>
           )}
 
-          {tab === 'Brief' && (
-            <section className="customer-brief">
+          {tab === 'Brief' && (() => {
+            const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+            const tracked = customerActions.filter(a => a.status !== 'Cancelled').map(a => ({ a, state: deadlineState(a, todayIso) }));
+            const missed = tracked.filter(t => t.state === 'missed');
+            const pending = tracked.filter(t => t.state === 'pending');
+            const met = tracked.filter(t => t.state === 'met');
+            const ordered = [...missed.sort((x, y) => String(x.a.due || '').localeCompare(String(y.a.due || ''))), ...pending.sort((x, y) => String(x.a.due || '9999').localeCompare(String(y.a.due || '9999'))), ...met.sort((x, y) => String(y.a.closedAt || y.a.version || '').localeCompare(String(x.a.closedAt || x.a.version || '')))];
+            const deadlineLabel = ({ a, state }: { a: RecordItem; state: string }) => {
+              if (a.status === 'Closed') return state === 'met' ? `Delivered${isValidDate(a.due) ? ` · due ${formatShortDate(a.due)}` : ''}` : `Closed late · due ${formatShortDate(a.due)}`;
+              if (a.status === 'Delayed') return `Marked delayed${isValidDate(a.due) ? ` · due ${formatShortDate(a.due)}` : ''}`;
+              if (state === 'missed') return `Overdue since ${formatShortDate(a.due)}`;
+              if (!isValidDate(a.due)) return `${a.status || 'Open'} · no due date`;
+              const days = Math.round((Date.parse(String(a.due)) - Date.parse(todayIso)) / 86400000);
+              return `${a.status === 'In Progress' ? 'In progress' : 'Open'} · ${days === 0 ? 'due today' : `due in ${days} day${days === 1 ? '' : 's'}`}`;
+            };
+            const openIssues = rows.filter(r => r.customerId === selectedCustomer.id && ((r.kind === 'escalation' && !['Resolved', 'Closed'].includes(String(r.status))) || (r.kind === 'feedback' && r.sentiment === 'Critical' && !customerActions.some(a => a.feedbackId === r.id && a.status === 'Closed'))));
+            const stageOf = (d: RecordItem) => discussionStage(d, !!followUpFor(d));
+            const summary = briefSummary[selectedCustomer.id];
+            const concerns = customerFeedback.filter(f => f.concerns || f.sentiment === 'Concerned' || f.sentiment === 'Critical');
+            const appreciations = customerFeedback.filter(f => f.appreciation || f.category === 'Appreciation');
+            return (
+            <section className="customer-brief brief-dashboard">
               <div className="brief-header">
                 <div>
                   <span className="brief-label">CUSTOMER BRIEF · MEETING PREPARATION</span>
@@ -1746,94 +1818,103 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 </div>
               </div>
 
-              {/* Brief Content */}
-              <div className="brief-content">
-                <div className="brief-summary">
-                  <div className="brief-customer">
-                    <Avatar name={selectedCustomer.title} size="large" variant={0} />
-                    <div>
-                      <h3>{selectedCustomer.title}</h3>
-                      <p>{selectedCustomer.stakeholder} · {selectedCustomer.owner}</p>
-                      <div className="brief-meta">
-                        <Badge value={selectedCustomer.sentiment} />
-                        <span>Last interaction: {getRelativeTime(selectedCustomer.lastInteraction as string)}</span>
-                      </div>
+              {/* Customer overview and indicators */}
+              <div className="bd-hero">
+                <div className="bd-customer">
+                  <Avatar name={selectedCustomer.title} size="large" variant={0} />
+                  <div>
+                    <h3>{selectedCustomer.title}</h3>
+                    <p>{[selectedCustomer.stakeholder, selectedCustomer.owner].filter(Boolean).join(' · ')}</p>
+                    <div className="brief-meta">
+                      <Badge value={selectedCustomer.sentiment} />
+                      <span>Last interaction: {getRelativeTime(selectedCustomer.lastInteraction as string)}</span>
                     </div>
+                    <p className="bd-next"><CalendarDays size={14} /> {nextMeeting ? <>Next meeting: <b>{nextMeeting.title}</b> · {formatShortDate(nextMeeting.date)}{nextMeeting.time ? ` ${String(nextMeeting.time)}` : ''}</> : 'No upcoming meeting scheduled'}</p>
                   </div>
                 </div>
+                <div className="bd-kpis">
+                  <div className="bd-kpi red"><span>{missed.length}</span><small>Overdue / missed</small></div>
+                  <div className="bd-kpi amber"><span>{pending.length}</span><small>In progress</small></div>
+                  <div className="bd-kpi green"><span>{met.length}</span><small>Delivered</small></div>
+                  <div className="bd-kpi blue"><span>{pendingPoints.length}</span><small>Points to raise</small></div>
+                </div>
+              </div>
 
-                {/* Points to raise */}
-                <div className="brief-section checklist-section">
-                  <h3><ListChecks size={18} /> Points to Raise ({pendingPoints.length})</h3>
+              {(missed.length > 0 || openIssues.length > 0) && (
+                <div className="bd-alert" role="status">
+                  <AlertCircle size={18} />
+                  <div>
+                    <strong>Needs attention before this meeting</strong>
+                    <span>{[missed.length ? `${missed.length} overdue or late commitment${missed.length === 1 ? '' : 's'}` : '', openIssues.length ? `${openIssues.length} unresolved critical issue${openIssues.length === 1 ? '' : 's'}: ${openIssues.slice(0, 2).map(r => r.title).join('; ')}` : ''].filter(Boolean).join(' · ')}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* AI executive summary */}
+              <div className="bd-card bd-ai">
+                <div className="bd-card-head">
+                  <h3><Sparkles size={18} /> Executive Summary</h3>
+                  <span className="bd-ai-actions">
+                    {summary && summary !== 'loading' && <span className={`bd-source ${summary.source}`}>{summary.source === 'ai' ? 'AI-generated' : 'Automatic summary'}</span>}
+                    <button type="button" className="chip-btn" disabled={summary === 'loading'} onClick={() => void loadBriefSummary(selectedCustomer.id)}><RefreshCw size={13} /> {summary === 'loading' ? 'Writing…' : 'Regenerate'}</button>
+                  </span>
+                </div>
+                {summary === 'loading' || !summary ? <div className="bd-skeleton" aria-label="Writing summary"><span /><span /><span /></div> : <p className="bd-summary">{summary.text}</p>}
+              </div>
+
+              <div className="bd-grid">
+                {/* Deadlines and commitments */}
+                <div className="bd-card bd-wide">
+                  <div className="bd-card-head">
+                    <h3><ListTodo size={18} /> Commitments &amp; Deadlines</h3>
+                    <span className="bd-legend"><i className="green" /> Met <i className="amber" /> Upcoming / in progress <i className="red" /> Missed / overdue</span>
+                  </div>
+                  {tracked.length > 0 && <div className="bd-bar" aria-hidden="true">{[['red', missed.length], ['amber', pending.length], ['green', met.length]].map(([c, n]) => Number(n) > 0 && <span key={String(c)} className={String(c)} style={{ flex: Number(n) }} />)}</div>}
+                  {ordered.length ? (
+                    <div className="bd-deadlines">
+                      {ordered.map(t => (
+                        <button type="button" key={t.a.id} className={`bd-deadline ${t.state === 'met' ? 'green' : t.state === 'missed' ? 'red' : 'amber'}`} onClick={() => openModal('action', t.a)}>
+                          <span className="bd-dot" aria-hidden="true" />
+                          <span className="bd-deadline-main"><strong>{t.a.title}</strong><small>{t.a.owner || 'Unassigned'}{t.a.priority ? ` · ${t.a.priority}` : ''}</small></span>
+                          <span className="bd-deadline-state">{deadlineLabel(t)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : <p className="brief-empty">No commitments recorded for this customer yet.</p>}
+                </div>
+
+                {/* Discussion points to raise */}
+                <div className="bd-card">
+                  <div className="bd-card-head">
+                    <h3><ListChecks size={18} /> Key Discussion Points ({pendingPoints.length})</h3>
+                    <button type="button" data-create className="chip-btn" onClick={() => openModal('discussion')}><Plus size={13} /> Add</button>
+                  </div>
                   {pendingPoints.length ? (
                     <div className="brief-checklist">
                       {pendingPoints.map(d => (
                         <div key={d.id} className="checklist-item discussion-check">
-                          <input type="checkbox" aria-label={`Raised: ${d.title}`} checked={!!briefTicks[selectedCustomer.id+'|point|'+d.id]} onChange={()=>toggleBriefTick(selectedCustomer.id+'|point|'+d.id)} />
-                          <span><strong>{d.title}</strong><small>{d.customerRepresentative ? `With ${String(d.customerRepresentative)} · ` : ''}{pointTarget(d)}</small></span>
+                          <span className={`bd-stage-dot s${STAGES.indexOf(stageOf(d))}`} aria-hidden="true" />
+                          <span><strong>{d.title}</strong><small>{d.customerRepresentative ? `With ${String(d.customerRepresentative)} · ` : ''}{pointTarget(d)} · {stageOf(d)}</small></span>
                           <button type="button" className="chip-btn" onClick={() => openModal('discussion', d)}>Record outcome</button>
                         </div>
                       ))}
                     </div>
                   ) : <p className="brief-empty">No pending discussion points.</p>}
-                  <button type="button" data-create className="btn-secondary discussion-add" onClick={() => openModal('discussion')}><Plus size={14} /> Add discussion point</button>
                 </div>
 
-                {/* Customer responses */}
-                {answeredPoints.length > 0 && (
-                  <div className="brief-section">
-                    <h3><MessagesSquare size={18} /> Previous Customer Responses</h3>
-                    {renderDiscussionList(answeredPoints.slice(0, 5))}
-                  </div>
-                )}
-
-                {/* Open Commitments */}
-                <div className="brief-section">
-                  <h3><ListTodo size={18} /> Open Commitments ({customerOpenActions.length})</h3>
-                  {customerOpenActions.length > 0 ? (
-                    <div className="brief-list">
-                      {[...customerOpenActions].sort((x,y)=>String(x.due||'9999').localeCompare(String(y.due||'9999'))).map(a => (
-                        <div key={a.id} className={`brief-item ${overdue(a) ? 'overdue' : ''}`}>
-                          <div className="brief-item-main">
-                            <strong>{a.title}</strong>
-                            <span className="brief-item-owner">{a.owner}</span>
-                          </div>
-                          <div className="brief-item-meta">
-                            <PriorityBadge priority={a.priority} />
-                            <span className={overdue(a) ? 'overdue-text' : ''}>
-                              {isValidDate(a.due) ? `${overdue(a) ? 'Overdue since' : 'Due'}: ${formatShortDate(a.due)}` : 'No due date'}
-                            </span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="brief-empty">No open commitments — all caught up!</p>
-                  )}
-                </div>
-
-                {/* Delayed Commitments */}
-                <div className="brief-section">
-                  <h3><Clock size={18} /> Delayed Commitments ({customerOpenActions.filter(a=>overdue(a)||a.status==='Delayed').length})</h3>
-                  {customerOpenActions.some(a=>overdue(a)||a.status==='Delayed') ? (
-                    <div className="brief-list">
-                      {customerOpenActions.filter(a=>overdue(a)||a.status==='Delayed').map(a => (
-                        <div key={a.id} className="brief-item overdue">
-                          <div className="brief-item-main"><strong>{a.title}</strong><span className="brief-item-owner">{a.owner||'Unassigned'}</span></div>
-                          <div className="brief-item-meta"><span className="overdue-text">{a.status==='Delayed'?'Marked delayed':'Overdue'}{isValidDate(a.due)?` · due ${formatShortDate(a.due)}`:''}</span></div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : <p className="brief-empty">No delayed commitments.</p>}
+                {/* Previous responses */}
+                <div className="bd-card">
+                  <div className="bd-card-head"><h3><MessagesSquare size={18} /> Previous Customer Responses</h3></div>
+                  {answeredPoints.length ? renderDiscussionList(answeredPoints.slice(0, 5)) : <p className="brief-empty">No responses recorded yet.</p>}
                 </div>
 
                 {/* Key Feedback History */}
-                <div className="brief-section">
-                  <h3><MessagesSquare size={18} /> Key Feedback Received</h3>
+                <div className="bd-card">
+                  <div className="bd-card-head"><h3><MessageSquareText size={18} /> Key Feedback Received</h3></div>
                   {customerFeedback.length ? (
                     <div className="brief-list">
                       {customerFeedback.slice(0,5).map(f => (
-                        <div key={f.id} className="brief-item">
+                        <div key={f.id} className={`brief-item bd-feedback ${String(f.sentiment || 'neutral').toLowerCase()}`}>
                           <div className="brief-item-main"><strong>{f.title}</strong><span className="brief-item-date">{f.customerRepresentative ? `${String(f.customerRepresentative)} · ` : ''}{formatShortDate(f.date)}</span></div>
                           {[['Summary',f.description],['Suggestion',f.suggestions],['Expectation',f.expectations],['Action needed',f.immediateAction]].filter(([,v])=>v).map(([k,v])=><p key={String(k)} className="brief-item-owner"><b>{String(k)}:</b> {String(v)}</p>)}
                         </div>
@@ -1842,49 +1923,35 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   ) : <p className="brief-empty">No feedback recorded yet.</p>}
                 </div>
 
-                {/* Key Concerns */}
-                <div className="brief-section">
-                  <h3><AlertCircle size={18} /> Key Concerns</h3>
-                  {customerFeedback.filter(f => f.concerns || f.sentiment === 'Concerned' || f.sentiment === 'Critical').length > 0 ? (
+                {/* Concerns and appreciation */}
+                <div className="bd-card">
+                  <div className="bd-card-head"><h3><AlertCircle size={18} /> Key Concerns</h3></div>
+                  {concerns.length ? (
                     <div className="brief-list">
-                      {customerFeedback
-                        .filter(f => f.concerns || f.sentiment === 'Concerned' || f.sentiment === 'Critical')
-                        .slice(0, 5)
-                        .map(f => (
-                          <div key={f.id} className="brief-item concern">
-                            <strong>{String(f.concerns||f.title)}</strong>
-                            <span className="brief-item-date">{formatShortDate(f.date)}</span>
-                          </div>
-                        ))}
+                      {concerns.slice(0, 5).map(f => (
+                        <div key={f.id} className="brief-item concern">
+                          <strong>{String(f.concerns||f.title)}</strong>
+                          <span className="brief-item-date">{formatShortDate(f.date)}</span>
+                        </div>
+                      ))}
                     </div>
-                  ) : (
-                    <p className="brief-empty">No concerns recorded in the available feedback.</p>
-                  )}
+                  ) : <p className="brief-empty">No concerns recorded in the available feedback.</p>}
+                  <div className="bd-card-head bd-sub"><h3><Star size={18} /> Recent Appreciations</h3></div>
+                  {appreciations.length ? (
+                    <div className="brief-list">
+                      {appreciations.slice(0, 3).map(f => (
+                        <div key={f.id} className="brief-item appreciation">
+                          <strong>{String(f.appreciation||f.title)}</strong>
+                          <span className="brief-item-date">{formatShortDate(f.date)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="brief-empty">No recent appreciations recorded.</p>}
                 </div>
 
-                {/* Recent Appreciations */}
-                <div className="brief-section">
-                  <h3><Star size={18} /> Recent Appreciations</h3>
-                  {customerFeedback.filter(f => f.appreciation || f.category === 'Appreciation').length > 0 ? (
-                    <div className="brief-list">
-                      {customerFeedback
-                        .filter(f => f.appreciation || f.category === 'Appreciation')
-                        .slice(0, 3)
-                        .map(f => (
-                          <div key={f.id} className="brief-item appreciation">
-                            <strong>{String(f.appreciation||f.title)}</strong>
-                            <span className="brief-item-date">{formatShortDate(f.date)}</span>
-                          </div>
-                        ))}
-                    </div>
-                  ) : (
-                    <p className="brief-empty">No recent appreciations recorded.</p>
-                  )}
-                </div>
-
-                {/* Recent Interactions */}
-                <div className="brief-section">
-                  <h3><MessagesSquare size={18} /> Last 5 Interactions</h3>
+                {/* Recent Interactions and sentiment */}
+                <div className="bd-card">
+                  <div className="bd-card-head"><h3><MessagesSquare size={18} /> Last 5 Interactions</h3></div>
                   <div className="brief-timeline">
                     {recentInteractions(rows,selectedCustomer.id).map(f => (
                       <div key={f.id} className="brief-timeline-item">
@@ -1895,9 +1962,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     ))}
                   </div>
                 </div>
-
-                <div className="brief-section">
-                  <h3><Activity size={18} /> Customer Sentiment Trend</h3>
+                <div className="bd-card">
+                  <div className="bd-card-head"><h3><Activity size={18} /> Customer Sentiment Trend</h3></div>
                   {customerFeedback.length ? (
                     <ol className="sentiment-trail" aria-label="Sentiment, oldest to newest">
                       {customerFeedback.slice(0,5).reverse().map(f => (
@@ -1911,26 +1977,59 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     </ol>
                   ) : <p className="brief-empty">No sentiment history recorded yet.</p>}
                 </div>
-                {/* Meeting Preparation Checklist */}
-                <div className="brief-section checklist-section">
-                  <h3><CheckSquare size={18} /> Meeting Preparation Checklist</h3>
-                  <div className="brief-checklist">
-                    {acknowledgementPoints(rows,selectedCustomer.id).map((item, i) => (
-                      <label key={i} className="checklist-item">
-                        <input type="checkbox" checked={!!briefTicks[selectedCustomer.id+'|'+item]} onChange={()=>toggleBriefTick(selectedCustomer.id+'|'+item)} />
-                        <span>{item}</span>
-                      </label>
-                    ))}
+              </div>
+
+              {/* Meeting tracker: discussion points by stage */}
+              <div className="bd-card bd-tracker-card">
+                <div className="bd-card-head">
+                  <h3><CheckSquare size={18} /> Meeting Tracker</h3>
+                  <span className="bd-hint">Move each point along as the meeting goes. Stages after "Raised" ask for the customer's response first.</span>
+                </div>
+                {customerDiscussions.length ? (
+                  <div className="bd-tracker">
+                    {STAGES.map((stage, si) => {
+                      const items = customerDiscussions.filter(d => stageOf(d) === stage);
+                      return (
+                        <div key={stage} className={`bd-col s${si}`}>
+                          <div className="bd-col-head"><span>{stage}</span><b>{items.length}</b></div>
+                          {items.map(d => (
+                            <div key={d.id} className="bd-point">
+                              <button type="button" className="bd-point-title" onClick={() => openModal('discussion', d)}>{d.title}</button>
+                              {!!(d.customerResponse || d.decision) && <small>{String(d.customerResponse || d.decision).slice(0, 90)}</small>}
+                              {followUpFor(d) && <small className="bd-point-action"><ListTodo size={11} /> {followUpFor(d)!.owner} · {followUpFor(d)!.status}</small>}
+                              <select aria-label={`Stage for ${d.title}`} value={stage} disabled={busy} onChange={e => void moveDiscussionStage(d, e.target.value)} className="bd-stage-select">
+                                {STAGES.map(s => <option key={s} value={s}>{s}</option>)}
+                              </select>
+                            </div>
+                          ))}
+                          {!items.length && <p className="bd-col-empty">—</p>}
+                        </div>
+                      );
+                    })}
                   </div>
+                ) : <p className="brief-empty">Add discussion points to track them through the meeting.</p>}
+              </div>
+
+              {/* Meeting Preparation Checklist */}
+              <div className="bd-card checklist-section">
+                <div className="bd-card-head"><h3><CheckSquare size={18} /> Meeting Preparation Checklist</h3></div>
+                <div className="brief-checklist">
+                  {acknowledgementPoints(rows,selectedCustomer.id).map((item, i) => (
+                    <label key={i} className="checklist-item">
+                      <input type="checkbox" checked={!!briefTicks[selectedCustomer.id+'|'+item]} onChange={()=>toggleBriefTick(selectedCustomer.id+'|'+item)} />
+                      <span>{item}</span>
+                    </label>
+                  ))}
                 </div>
               </div>
 
               <div className="brief-footer">
                 <ShieldCheck size={14} />
-                <span>Generated from your workspace data · Not AI-generated content</span>
+                <span>{summary && summary !== 'loading' && summary.source === 'ai' ? 'Executive summary written by AI from non-restricted records · everything else comes straight from your workspace data' : 'Generated from your workspace data'}</span>
               </div>
             </section>
-          )}
+            );
+          })()}
         </div>
       </>
     );
@@ -3662,11 +3761,9 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               {modal === 'discussion' && (
                 <fieldset className="discussion-outcome">
                   <legend>Outcome (fill in during or after the meeting)</legend>
-                  <label className="form-label">Status
-                    <select name="status" defaultValue={String(edit?.status || 'Open')} className="form-select">
-                      <option value="Open">Open · to be raised</option>
-                      <option value="Discussed">Discussed · follow-up pending</option>
-                      <option value="Closed">Closed · resolved</option>
+                  <label className="form-label">Stage
+                    <select name="stage" defaultValue={STAGES.includes(edit?.stage as typeof STAGES[number]) ? String(edit!.stage) : discussionStage(edit || { id: '', kind: 'discussion', title: '' }, !!edit?.id && rows.some(r => r.id === `${edit.id}:action`))} className="form-select">
+                      {STAGES.map(st => <option key={st} value={st}>{st}</option>)}
                     </select>
                   </label>
                   <label className="form-label">Customer response<textarea name="customerResponse" defaultValue={String(edit?.customerResponse || '')} placeholder="What did the customer say?" className="form-textarea" /></label>
@@ -3678,7 +3775,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     </label>
                     <label className="form-label">Expected closure date<input type="date" name="actionDue" defaultValue={String(edit?.actionDue || '')} disabled={!!edit?.id && rows.some(r => r.id === `${edit.id}:action`)} className="form-input" /></label>
                   </div>
-                  <p className="form-hint">{edit?.id && rows.some(r => r.id === `${edit.id}:action`) ? 'A follow-up action is already tracked under Actions.' : 'Naming an owner creates a tracked action when you mark the point Discussed or Closed. Team members get it and its reminders; any other name is tracked by you.'}</p>
+                  <p className="form-hint">{edit?.id && rows.some(r => r.id === `${edit.id}:action`) ? 'A follow-up action is already tracked under Actions.' : 'Naming an owner creates a tracked action once the customer response is recorded. Team members get it and its reminders; any other name is tracked by you.'}</p>
                 </fieldset>
               )}
               {modal==='action' && <label className="form-label">Progress notes<textarea name="progressNotes" defaultValue={String(edit?.progressNotes||'')} className="form-textarea" /></label>}

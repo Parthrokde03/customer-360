@@ -112,3 +112,25 @@ test('discussion points need an outcome before closing and a closure date for fo
  assert.match(reminders(rows,'2026-11-28').find(a=>a.record.id==='m').title,/1 point to raise/);
  assert.deepEqual(recentInteractions(rows,'c').map(r=>r.id),['d2']);
 });
+
+test('brief colours deadlines and moves discussion stages consistently with status',async()=>{
+ const {deadlineState,discussionStage,stageToStatus,automaticSummary,briefFacts}=await import('../lib/brief.ts');
+ const {validateRecord}=await import('../lib/record-validation.ts');
+ const today='2026-11-28';
+ assert.equal(deadlineState({status:'Closed',due:'2026-11-30',closedAt:'2026-11-25T10:00:00Z'},today),'met');
+ assert.equal(deadlineState({status:'Closed',due:'2026-11-20',closedAt:'2026-11-25T10:00:00Z'},today),'missed');
+ assert.equal(deadlineState({status:'Open',due:'2026-11-27'},today),'missed');
+ assert.equal(deadlineState({status:'Delayed',due:'2026-12-27'},today),'missed');
+ assert.equal(deadlineState({status:'In Progress',due:'2026-12-01'},today),'pending');
+ assert.equal(stageToStatus('Raised in Meeting'),'Open');assert.equal(stageToStatus('Action Required'),'Discussed');assert.equal(stageToStatus('Completed'),'Closed');
+ assert.equal(discussionStage({status:'Discussed'},true),'Action Required');
+ assert.equal(discussionStage({status:'Open',stage:'Raised in Meeting'}),'Raised in Meeting');
+ const base={title:'Point',customerId:'c',date:today};
+ assert.equal(validateRecord('discussion',{...base,status:'Open',stage:'Completed',decision:'Agreed'}).status,'Closed');
+ assert.throws(()=>validateRecord('discussion',{...base,status:'Open',stage:'Completed'}),/customer response or decision/);
+ assert.throws(()=>validateRecord('discussion',{...base,status:'Open',stage:'Somewhere'}));
+ const rows=[{id:'c',kind:'customer',title:'Acme'},{id:'a',kind:'action',customerId:'c',title:'Fix SLA',status:'Open',due:'2026-11-01'},{id:'s',kind:'feedback',customerId:'c',title:'Secret',sentiment:'Critical',sensitive:true,date:'2026-11-27'},{id:'d',kind:'discussion',customerId:'c',title:'Pricing',status:'Open'}];
+ const facts=briefFacts(rows,'c',today);
+ assert.deepEqual(facts.criticalOpen,[]);assert.equal(facts.missed.length,1);
+ assert.match(automaticSummary(facts),/1 overdue commitment[\s\S]*Pricing/);
+});

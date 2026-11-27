@@ -38,6 +38,8 @@ export function validateRecord(kind: string, value: unknown) {
   if (kind === 'feedback' || kind === 'escalation') date.parse(data.date);
   if(kind==='feedback'&&data.requiresAction){date.parse(data.actionDue);if(!data.actionOwnerName&&!data.actionOwnerEmail)throw new ValidationError('Enter the action owner.');if(!data.actionDescription?.trim())throw new ValidationError('Describe the required action.');}
   if (kind === 'discussion') {
+    // The meeting-tracker stage is authoritative for the status when supplied.
+    if (data.stage !== undefined && data.stage !== '') { const stage = z.enum(['To Be Discussed','Raised in Meeting','Customer Response Recorded','Action Required','Completed']).parse(data.stage); data.status = stage === 'Completed' ? 'Closed' : stage === 'To Be Discussed' || stage === 'Raised in Meeting' ? 'Open' : 'Discussed'; /* mirrors stageToStatus in lib/brief.ts */ } else delete data.stage;
     date.parse(data.date); z.enum(['Open','Discussed','Closed']).parse(data.status);
     if (data.actionOwnerEmail || data.actionOwnerName) { if (!data.actionDue) throw new ValidationError('Set an expected closure date for the follow-up action.'); date.parse(data.actionDue); }
     if (data.status !== 'Open' && !data.customerResponse?.trim() && !data.decision?.trim()) throw new ValidationError('Record the customer response or decision before marking this point discussed.');
