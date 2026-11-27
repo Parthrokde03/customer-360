@@ -36,14 +36,14 @@ export async function runReminderJob(db:D1Database,config:DeliveryConfig={},work
         for(const n of alerts) {
           const id=`${scope}:${m.email}:${n.id}`;
           statements.push(db.prepare('INSERT INTO notifications (id,workspace,user_id,type,title,message,priority,entity_type,entity_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(id,scope,m.email,n.category,n.title,n.message,n.priority,n.kind,n.record.id,at));
-          for(const channel of ['email','push'])if(prefs.channels?.[channel]===true)statements.push(db.prepare('INSERT INTO delivery_outbox (id,workspace,email,notification_id,record_id,channel,status,attempts,next_attempt_at,created_at) VALUES (?,?,?,?,?,?,?,0,?,?) ON CONFLICT(id) DO NOTHING').bind(`${id}:${channel}`,scope,m.email,id,n.record.id,channel,'pending',at,at));
+          for(const channel of ['email','push'])if(prefs.channels?.[channel]!==false)statements.push(db.prepare('INSERT INTO delivery_outbox (id,workspace,email,notification_id,record_id,channel,status,attempts,next_attempt_at,created_at) VALUES (?,?,?,?,?,?,?,0,?,?) ON CONFLICT(id) DO NOTHING').bind(`${id}:${channel}${n.priority==='urgent'?':'+today:''}`,scope,m.email,id,n.record.id,channel,'pending',at,at));
         }
         for(let i=0;i<statements.length;i+=40)await db.batch(statements.slice(i,i+40));
         events+=alerts.length;
         // Recheck current permissions and event relevance immediately before sending.
         const due=await db.prepare("SELECT * FROM delivery_outbox WHERE workspace=? AND email=? AND status IN ('pending','retry') AND next_attempt_at<=? LIMIT 25").bind(scope,m.email,at).all<{id:string;notification_id:string;record_id:string;channel:string;attempts:number}>();
         for(const delivery of due.results) {
-          if(!alerts.some(n=>`${scope}:${m.email}:${n.id}`===delivery.notification_id)||prefs.channels?.[delivery.channel]!==true) {
+          if(!alerts.some(n=>`${scope}:${m.email}:${n.id}`===delivery.notification_id)||prefs.channels?.[delivery.channel]===false) {
             await db.prepare("UPDATE delivery_outbox SET status='cancelled' WHERE id=?").bind(delivery.id).run();continue;
           }
           if(delivery.channel==='email'&&!emailConfigured(config))continue;

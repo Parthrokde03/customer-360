@@ -465,8 +465,10 @@ export const getMonthlyFeedbackStats = (feedback:RecordItem[], now=new Date()) =
   });
 };
 export const getFeedbackByCategory=(feedback:RecordItem[])=>[...new Set(feedback.map(r=>r.category||'General Feedback'))].map(category=>({category,count:feedback.filter(r=>(r.category||'General Feedback')===category).length})).sort((a,b)=>b.count-a.count);
-export const getFeedbackByFunction=(feedback:RecordItem[],customers:RecordItem[])=>[...new Set(customers.map(c=>c.function||'Unassigned'))].map(fn=>({function:fn,count:feedback.filter(f=>(customers.find(c=>c.id===f.customerId)?.function||'Unassigned')===fn).length}));
-export const getActionsByStatus=(actions:RecordItem[])=>['Open','In Progress','Delayed','Closed'].map(status=>({status,count:actions.filter(a=>a.status===status).length}));
+const feedbackFunction=(f:RecordItem,customers:RecordItem[])=>f.function||customers.find(c=>c.id===f.customerId)?.function||'Unassigned';
+export const getFeedbackByFunction=(feedback:RecordItem[],customers:RecordItem[])=>[...new Set(feedback.map(f=>feedbackFunction(f,customers)))].map(fn=>({function:fn,count:feedback.filter(f=>feedbackFunction(f,customers)===fn).length})).sort((a,b)=>b.count-a.count);
+export const getFeedbackByCustomer=(feedback:RecordItem[],customers:RecordItem[])=>customers.map(c=>{const rows=feedback.filter(f=>f.customerId===c.id);return {id:c.id,name:c.title,count:rows.length,concerned:rows.filter(f=>f.sentiment==='Concerned'||f.sentiment==='Critical').length};}).filter(c=>c.count>0).sort((a,b)=>b.count-a.count);
+export const getActionsByStatus=(actions:RecordItem[])=>['Open','In Progress','Delayed','Closed','Cancelled'].map(status=>({status,count:actions.filter(a=>a.status===status).length}));
 export const getCustomerRiskMetrics=(customers:RecordItem[],actions:RecordItem[])=>customers.map(c=>{
   const linked=actions.filter(a=>a.customerId===c.id);const late=linked.filter(overdue).length;
   return {id:c.id,name:c.title,sentiment:c.sentiment,overdueActions:late,openActions:linked.filter(a=>a.status!=='Closed'&&a.status!=='Cancelled').length,lastInteraction:c.lastInteraction,riskScore:(c.sentiment==='Critical'?30:c.sentiment==='Concerned'?20:0)+late*10};

@@ -19,6 +19,7 @@ export const recordSchema = z.object({
   appreciation: optionalText, concerns: optionalText, suggestions: optionalText, expectations: optionalText,
   immediateAction: optionalText, improvementTheme: z.string().max(200).optional(), appreciationTheme: z.string().max(200).optional(), concernTheme: z.string().max(200).optional(),
   requiresAction:z.boolean().optional(), actionOwnerEmail:z.union([z.string().email(),z.literal('')]).optional(), actionDue:z.union([date,z.literal('')]).optional(), actionDescription:optionalText,
+  customerRepresentative:z.string().trim().max(200).optional(),
   stakeholderTitle:optionalText, stakeholderFunction:optionalText, stakeholderLocation:optionalText, stakeholderCriticality:z.enum(['low','medium','high','executive']).optional(), stakeholderLeaders:z.array(z.string().max(200)).max(100).optional(),
   additionalStakeholders:z.array(z.object({id:z.string().max(100).optional(),name:z.string().trim().min(1).max(200),title:z.string().max(200),criticality:z.enum(['low','medium','high','executive']),function:optionalText,location:optionalText,leaders:z.array(z.string().max(200)).max(100).optional()}).passthrough()).max(100).optional(),
   attachments: z.array(z.object({id:z.string().uuid(),name:z.string().max(255),type:z.string().max(100),size:z.number().max(5*1024*1024)})).max(10).optional(),

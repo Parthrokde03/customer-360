@@ -19,12 +19,14 @@ export async function GET(req:Request) {
       const person=await env.DB!.prepare('SELECT name FROM workspace_members WHERE email=? AND workspace=?').bind(leader,workspace).first<{name:string}>();
       where.push("(json_extract(r.data,'$.ownerEmail')=? OR json_extract(r.data,'$.owner')=? OR ? IN (SELECT value FROM json_each(r.data,'$.participants')) OR EXISTS(SELECT 1 FROM records m WHERE m.id=json_extract(r.data,'$.meetingId') AND m.workspace=r.workspace AND (COALESCE(json_extract(m.data,'$.sensitive'),'false')='false' OR json_extract(m.data,'$.createdBy')=? OR ? IN (SELECT value FROM json_each(m.data,'$.allowedEmails'))) AND ? IN (SELECT value FROM json_each(m.data,'$.participants'))))");args.push(leader,person?.name||leader,person?.name||leader,member.email,member.email,person?.name||leader);
     }
-    if(q){where.push("(strpos(lower(r.data),?)>0 OR strpos(lower(COALESCE(c.data,'')),?)>0)");args.push(q,q);}
+    // Match user-visible text only, never JSON keys or hidden customer fields.
+    const text=(alias:string,fields:string[])=>fields.map(f=>`COALESCE(json_extract(${alias}.data,'$.${f}'),'')`).join(" || ' ' || ");
+    if(q){where.push(`(strpos(lower(${text('r',['title','description','concerns','appreciation','suggestions','expectations','immediateAction','closure','progressNotes','summary','stakeholder','customerRepresentative','owner','category','theme','location','customerParticipants'])}),?)>0 OR strpos(lower(COALESCE(json_extract(c.data,'$.title'),'')),?)>0)`);args.push(q,q);}
     for(const key of ['sentiment','status','priority','category','ownerEmail']) {const value=params.get(key);if(value&&value!=='All'){where.push(`json_extract(r.data,'$.${key}')=?`);args.push(value);}}
-    if(params.get('function')&&params.get('function')!=='All'){where.push("COALESCE(json_extract(c.data,'$.function'),json_extract(r.data,'$.function'))=?");args.push(params.get('function'));}
+    if(params.get('function')&&params.get('function')!=='All'){where.push("COALESCE(json_extract(r.data,'$.function'),json_extract(c.data,'$.function'))=?");args.push(params.get('function'));}
     for(const [key,op] of [['from','>='],['to','<=']]) {const value=params.get(key);if(value){where.push(`COALESCE(json_extract(r.data,'$.date'),json_extract(r.data,'$.due')) ${op} ?`);args.push(value);}}
     const from=`FROM records r LEFT JOIN records c ON c.id=r.customer_id AND c.workspace=r.workspace WHERE ${where.join(' AND ')}`;
-    const [rows,count]=await env.DB!.batch([env.DB!.prepare(`SELECT r.* ${from} ORDER BY r.updated_at DESC,r.id LIMIT ? OFFSET ?`).bind(...args,limit,(page-1)*limit),env.DB!.prepare(`SELECT count(*) total ${from}`).bind(...args)]);
-    return Response.json({rows:rows.results.map((r:any)=>({...JSON.parse(r.data),createdAt:r.created_at,id:r.id,kind:r.kind,version:r.updated_at})),total:Number((count.results[0] as {total:number}).total),page,pageSize:limit},{headers:{'Cache-Control':'no-store'}});
+    const [rows,count]=await env.DB!.batch([env.DB!.prepare(`SELECT r.* ${from} ORDER BY COALESCE(json_extract(r.data,'$.date'),json_extract(r.data,'$.due'),'') DESC,r.updated_at DESC,r.id LIMIT ? OFFSET ?`).bind(...args,limit,(page-1)*limit),env.DB!.prepare(`SELECT count(*) total ${from}`).bind(...args)]);
+    return Response.json({rows:(rows.results as {data:string;created_at:string;id:string;kind:string;updated_at:string}[]).map(r=>({...JSON.parse(r.data),createdAt:r.created_at,id:r.id,kind:r.kind,version:r.updated_at})),total:Number((count.results[0] as {total:number}).total),page,pageSize:limit},{headers:{'Cache-Control':'no-store'}});
   }catch(e){return failure(e);}
 }

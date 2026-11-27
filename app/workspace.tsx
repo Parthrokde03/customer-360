@@ -26,7 +26,7 @@ import {
 import {
   demo, overdue, customers, feedbackRecords, actionItems, meetingRecords,
   getOwnerInitials, getMonthlyFeedbackStats, getFeedbackByCategory,
-  getFeedbackByFunction, getActionsByStatus, getCustomerRiskMetrics, gccLeaders as demoLeaders,
+  getFeedbackByFunction, getFeedbackByCustomer, getActionsByStatus, getCustomerRiskMetrics, gccLeaders as demoLeaders,
   businessFunctions, feedbackCategories, meetingTypes, stakeholders,
   type RecordItem
 } from '../lib/data';
@@ -45,6 +45,7 @@ const navigation = [
   ['Customer Briefs', FileText, 'briefs'],
   ['Analytics & Insights', ChartNoAxesCombined, 'analytics'],
   ['Calendar', CalendarDays, 'calendar'],
+  ['Search', Search, 'search'],
 ] as const;
 
 // ============================================================================
@@ -434,7 +435,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [sample, setSample] = useState(!signedIn);
   const [accountOpen, setAccountOpen] = useState(false);
   const [adminTab, setAdminTab] = useState<'team' | 'alerts' | 'system'>('team');
-  const [channels, setChannels] = useState<{ email: boolean; push: boolean }>({ email: false, push: false });
+  const [channels, setChannels] = useState<{ email: boolean; push: boolean }>({ email: true, push: true });
   const saveChannels = async (next: { email: boolean; push: boolean }) => {
     setChannels(next);
     if (!signedIn) return;
@@ -482,6 +483,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const allMeetings = useMemo(() => rows.filter(r => r.kind === 'meeting').sort((a, b) => (a.date || '').localeCompare(b.date || '')), [rows]);
   
   const overdueActions = useMemo(() => allActions.filter(overdue), [allActions]);
+  const [briefTicks,setBriefTicks]=useState<Record<string,boolean>>(()=>{if(typeof window==='undefined')return {};try{return JSON.parse(localStorage.getItem('c360-brief-ticks')||'{}');}catch{return {};}});
+  const toggleBriefTick=(key:string)=>setBriefTicks(prev=>{const next={...prev};if(next[key])delete next[key];else next[key]=true;try{localStorage.setItem('c360-brief-ticks',JSON.stringify(next));}catch{}return next;});
   const openActions = useMemo(() => allActions.filter(r => r.status !== 'Closed' && r.status !== 'Cancelled'), [allActions]);
   const criticalCustomers = useMemo(() => allCustomers.filter(c => c.sentiment === 'Critical'), [allCustomers]);
   const concernedCustomers = useMemo(() => allCustomers.filter(c => c.sentiment === 'Concerned'), [allCustomers]);
@@ -555,6 +558,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const categoryChartData = useMemo(() => getFeedbackByCategory(allFeedback), [allFeedback]);
   const functionChartData = useMemo(() => getFeedbackByFunction(allFeedback, allCustomers), [allFeedback, allCustomers]);
   const actionStatusData = useMemo(() => getActionsByStatus(allActions), [allActions]);
+  const customerFeedbackData = useMemo(() => getFeedbackByCustomer(allFeedback, allCustomers), [allFeedback, allCustomers]);
   const riskMetrics = useMemo(() => getCustomerRiskMetrics(allCustomers, allActions), [allCustomers, allActions]);
 
   const leaderConnects=useMemo(()=>leaderConnections(rows),[rows]);
@@ -566,7 +570,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
     const res=await fetch('/api/workspace'); const data=await res.json() as {error?:string;members:Membership[];member:Membership;preferences?:{read:string[];prefs:Record<string,boolean>;channels?:{email:boolean;push:boolean}}};
     if(!res.ok) throw Error(data.error);
     setMembers(data.members); setMember(data.member);
-    if(data.preferences){setReadNotifications(new Set(data.preferences.read||[]));if(data.preferences.prefs)setNotifyPrefs(data.preferences.prefs);setChannels(data.preferences.channels||{email:false,push:false});}
+    if(data.preferences){setReadNotifications(new Set(data.preferences.read||[]));if(data.preferences.prefs)setNotifyPrefs(data.preferences.prefs);setChannels({email:data.preferences.channels?.email!==false,push:data.preferences.channels?.push!==false});}
   },[signedIn]);
   useEffect(()=>{refreshWorkspace().catch(e=>setToast(e.message));},[refreshWorkspace]);
   useEffect(() => {
@@ -715,7 +719,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   // Filtering
   const filterRecords = useCallback((list: RecordItem[]) => {
     return list.filter(r => {
-      const searchStr = `${r.title} ${getCustomerName(r.customerId)} ${r.owner} ${r.function} ${r.category || ''} ${r.stakeholder || ''}`.toLowerCase();
+      const searchStr = `${r.title} ${getCustomerName(r.customerId)} ${r.owner} ${r.function} ${r.category || ''} ${r.stakeholder || ''} ${r.customerRepresentative || ''}`.toLowerCase();
       const matchesQuery = !query || searchStr.includes(query.toLowerCase());
       const matchesFilter = filter === 'All' || 
         (filter === 'Overdue' ? overdue(r) : (r.sentiment === filter || r.status === filter || r.priority === filter));
@@ -1000,7 +1004,10 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <span>{getCustomerName(a.customerId)}</span>
                   <span className="separator">·</span>
                   <span>{a.owner}</span>
+                  {!!a.function && <><span className="separator">·</span><span>{String(a.function)}</span></>}
+                  {!!a.confirmationRequired && <><span className="separator">·</span><span>{a.confirmed ? 'Customer confirmed' : 'Awaiting customer confirmation'}</span></>}
                 </div>
+                {a.status === 'Closed' && !!a.closure && <div className="action-item-meta"><span>Closure: {String(a.closure)}</span></div>}
               </div>
               <div className="action-item-badges">
                 <PriorityBadge priority={a.priority} />
@@ -1074,7 +1081,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
           <h3>{f.title}</h3>
           <p>{f.description?.slice(0, 120)}{(f.description?.length || 0) > 120 ? '...' : ''}</p>{(() => { const parts = [['appreciation','Appreciation'],['concerns','Concerns'],['suggestions','Suggestions'],['expectations','Expectations'],['immediateAction','Action needed']].filter(([key]) => f[key]); return parts.length ? <div className="feedback-sections">{parts.map(([key,label]) => <span key={key} className={`section-chip ${key}`}>{label}</span>)}</div> : null; })()}
           <div className="feedback-card-footer">
-            <span className="feedback-customer">{getCustomerName(f.customerId)}</span>
+            <span className="feedback-customer">{getCustomerName(f.customerId)}{f.customerRepresentative ? ` · ${String(f.customerRepresentative)}` : ''}</span>
             <span className="feedback-date">{formatShortDate(f.date)}</span>
           </div>
           {Array.isArray(f.attachments) && (f.attachments as Attachment[]).length > 0 && (
@@ -1150,7 +1157,9 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                 <span>{m.type || 'Meeting'}</span>
                 <span className="separator">·</span>
                 <span>{m.location || 'TBD'}</span>
+                {!!m.customerParticipants && <><span className="separator">·</span><span>Customer: {String(m.customerParticipants)}</span></>}
               </div>
+              {!!m.summary && <p className="meeting-summary">{String(m.summary).slice(0, 160)}{String(m.summary).length > 160 ? '…' : ''}</p>}
               {Array.isArray(m.participants) && (m.participants as string[]).length > 0 && (
                 <div className="meeting-participants">
                   <span className="meeting-participants-avatars" aria-hidden="true">
@@ -1685,7 +1694,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <h3><ListTodo size={18} /> Open Commitments ({customerOpenActions.length})</h3>
                   {customerOpenActions.length > 0 ? (
                     <div className="brief-list">
-                      {customerOpenActions.map(a => (
+                      {[...customerOpenActions].sort((x,y)=>String(x.due||'9999').localeCompare(String(y.due||'9999'))).map(a => (
                         <div key={a.id} className={`brief-item ${overdue(a) ? 'overdue' : ''}`}>
                           <div className="brief-item-main">
                             <strong>{a.title}</strong>
@@ -1703,6 +1712,36 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   ) : (
                     <p className="brief-empty">No open commitments — all caught up!</p>
                   )}
+                </div>
+
+                {/* Delayed Commitments */}
+                <div className="brief-section">
+                  <h3><Clock size={18} /> Delayed Commitments ({customerOpenActions.filter(a=>overdue(a)||a.status==='Delayed').length})</h3>
+                  {customerOpenActions.some(a=>overdue(a)||a.status==='Delayed') ? (
+                    <div className="brief-list">
+                      {customerOpenActions.filter(a=>overdue(a)||a.status==='Delayed').map(a => (
+                        <div key={a.id} className="brief-item overdue">
+                          <div className="brief-item-main"><strong>{a.title}</strong><span className="brief-item-owner">{a.owner||'Unassigned'}</span></div>
+                          <div className="brief-item-meta"><span className="overdue-text">{a.status==='Delayed'?'Marked delayed':'Overdue'}{isValidDate(a.due)?` · due ${formatShortDate(a.due)}`:''}</span></div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="brief-empty">No delayed commitments.</p>}
+                </div>
+
+                {/* Key Feedback History */}
+                <div className="brief-section">
+                  <h3><MessagesSquare size={18} /> Key Feedback Received</h3>
+                  {customerFeedback.length ? (
+                    <div className="brief-list">
+                      {customerFeedback.slice(0,5).map(f => (
+                        <div key={f.id} className="brief-item">
+                          <div className="brief-item-main"><strong>{f.title}</strong><span className="brief-item-date">{f.customerRepresentative ? `${String(f.customerRepresentative)} · ` : ''}{formatShortDate(f.date)}</span></div>
+                          {[['Summary',f.description],['Suggestion',f.suggestions],['Expectation',f.expectations],['Action needed',f.immediateAction]].filter(([,v])=>v).map(([k,v])=><p key={String(k)} className="brief-item-owner"><b>{String(k)}:</b> {String(v)}</p>)}
+                        </div>
+                      ))}
+                    </div>
+                  ) : <p className="brief-empty">No feedback recorded yet.</p>}
                 </div>
 
                 {/* Key Concerns */}
@@ -1780,7 +1819,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <div className="brief-checklist">
                     {acknowledgementPoints(rows,selectedCustomer.id).map((item, i) => (
                       <label key={i} className="checklist-item">
-                        <input type="checkbox" />
+                        <input type="checkbox" checked={!!briefTicks[selectedCustomer.id+'|'+item]} onChange={()=>toggleBriefTick(selectedCustomer.id+'|'+item)} />
                         <span>{item}</span>
                       </label>
                     ))}
@@ -2624,13 +2663,44 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                             <div className="function-bar-track">
                               <div 
                                 className="function-bar-fill"
-                                style={{ width: `${(f.count / Math.max(...functionChartData.map(x => x.count))) * 100}%` }}
+                                style={{ width: `${(f.count / Math.max(1, ...functionChartData.map(x => x.count))) * 100}%` }}
                               />
                             </div>
                             <span className="function-count">{f.count}</span>
                           </div>
                         ))}
                       </div>
+                    </section>
+
+                    {/* Feedback by Customer / Business Unit */}
+                    <section className="analytics-card">
+                      <h3>Feedback by Customer / Business Unit</h3>
+                      <p>Interactions recorded per account, with concerned or critical share</p>
+                      {customerFeedbackData.length ? <div className="function-bars">
+                        {customerFeedbackData.slice(0, 8).map(c => (
+                          <button key={c.id} type="button" className="function-bar" onClick={() => openCustomerProfile(c.id)} style={{background:'none',border:0,padding:0,width:'100%',textAlign:'left',cursor:'pointer'}}>
+                            <span className="function-label">{c.name}</span>
+                            <div className="function-bar-track">
+                              <div className="function-bar-fill" style={{ width: `${(c.count / Math.max(1, customerFeedbackData[0].count)) * 100}%` }} />
+                            </div>
+                            <span className="function-count">{c.count}{c.concerned ? ` · ${c.concerned} at risk` : ''}</span>
+                          </button>
+                        ))}
+                      </div> : <p className="brief-empty">No feedback recorded yet.</p>}
+                    </section>
+
+                    {/* Critical Escalations */}
+                    <section className="analytics-card">
+                      <h3>Critical Escalations</h3>
+                      <p>Open escalations and critical feedback needing leadership attention</p>
+                      {openEscalations.length + criticalFeedback.length ? <div className="brief-list">
+                        {[...openEscalations, ...criticalFeedback].slice(0, 6).map(r => (
+                          <div key={r.id} className="brief-item concern" role="button" tabIndex={0} onClick={() => r.customerId && openCustomerProfile(r.customerId)} onKeyDown={ev=>{if(ev.key==='Enter'&&r.customerId)openCustomerProfile(r.customerId);}}>
+                            <strong>{r.title}</strong>
+                            <span className="brief-item-date">{getCustomerName(r.customerId)} · {r.kind === 'escalation' ? `Escalation · ${r.severity || 'high'}` : 'Critical feedback'}{r.date ? ` · ${formatShortDate(r.date)}` : ''}</span>
+                          </div>
+                        ))}
+                      </div> : <p className="brief-empty">No open escalations or critical feedback.</p>}
                     </section>
 
                     {/* Feedback Categories */}
@@ -3073,7 +3143,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
         </main>
       </div>
 
-      {mobileMore&&<nav className="mobile-more" aria-label="More modules">{[...navigation.map(n=>n[0]),'Notifications','Administration','Search'].map(name=><button key={name} onClick={()=>{navigateTo(name);setMobileMore(false);}}>{name==='Administration'?'Settings':name}</button>)}<button onClick={()=>setMobileMore(false)}>Close menu</button></nav>}
+      {mobileMore&&<nav className="mobile-more" aria-label="More modules">{[...navigation.map(n=>n[0]),'Notifications','Administration'].map(name=><button key={name} onClick={()=>{navigateTo(name);setMobileMore(false);}}>{name==='Administration'?'Settings':name}</button>)}<button onClick={()=>setMobileMore(false)}>Close menu</button></nav>}
       {/* Mobile Navigation */}
       <nav className="mobile-nav">
         <button onClick={() => navigateTo('Overview')} className={page === 'Overview' ? 'active' : ''}>
@@ -3207,6 +3277,28 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     <option value="" disabled>Select customer</option>
                     {allCustomers.map(c => (
                       <option key={c.id} value={c.id}>{c.title}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
+              {modal === 'feedback' && (
+                <label className="form-label">
+                  Customer representative
+                  <input name="customerRepresentative" list="customer-representatives" defaultValue={String(edit?.customerRepresentative || '')} maxLength={200} placeholder="Who gave this feedback?" className="form-input" />
+                  <datalist id="customer-representatives">
+                    {[...new Set((selectedCustomer ? [selectedCustomer] : allCustomers).flatMap(c => [c.stakeholder, ...(Array.isArray(c.additionalStakeholders) ? (c.additionalStakeholders as { name: string }[]).map(s => s.name) : [])]).filter(Boolean).map(String))].map(n => <option key={n} value={n} />)}
+                  </datalist>
+                </label>
+              )}
+
+              {modal === 'feedback' && (
+                <label className="form-label">
+                  Linked meeting (optional)
+                  <select name="meetingId" defaultValue={String(edit?.meetingId || '')} className="form-select">
+                    <option value="">Not linked to a meeting</option>
+                    {allMeetings.filter(m => m.status !== 'Cancelled' && (!selectedCustomer || m.customerId === selectedCustomer.id)).slice().reverse().map(m => (
+                      <option key={m.id} value={m.id}>{formatShortDate(m.date)} · {m.title}{selectedCustomer ? '' : ` · ${getCustomerName(m.customerId)}`}{m.type ? ` (${m.type})` : ''}</option>
                     ))}
                   </select>
                 </label>
@@ -3468,6 +3560,13 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               {modal === 'action' && (
                 <>
                   <div className="form-row">
+                    <label className="form-label">
+                      Function / team
+                      <select name="function" defaultValue={String(edit?.function || '')} className="form-select">
+                        <option value="">Not set</option>
+                        {businessFunctions.map(f => <option key={f} value={f}>{f}</option>)}
+                      </select>
+                    </label>
                     <label className="form-label">
                       Priority
                       <select 

@@ -71,3 +71,17 @@ test('analytics follow supplied saved records and never import demo totals',()=>
   assert.equal(getCustomerRiskMetrics([customer],[action])[0].overdueActions,1);
   assert.equal(overdue({...action,status:'Closed'}),false);
 });
+
+test('undated open commitments alert; closed ones do not',()=>{
+ const ids=reminders([{id:'a1',kind:'action',title:'No date',status:'Open'},{id:'a2',kind:'action',title:'Done',status:'Closed'}],'2026-11-27').map(n=>n.id);
+ assert.deepEqual(ids,['n-undated-a1']);
+});
+
+test('analytics group feedback by customer and prefer the feedback function',async()=>{
+ const {getFeedbackByCustomer,getFeedbackByFunction}=await import('../lib/data.ts');
+ const customers=[{id:'c1',kind:'customer',title:'Textiles',function:'Finance'},{id:'c2',kind:'customer',title:'Steel',function:'HR'}];
+ const feedback=[{id:'f1',kind:'feedback',title:'x',customerId:'c1',sentiment:'Critical',function:'IT'},{id:'f2',kind:'feedback',title:'y',customerId:'c1'},{id:'f3',kind:'feedback',title:'z',customerId:'c2'}];
+ assert.deepEqual(getFeedbackByCustomer(feedback,customers).map(c=>[c.id,c.count,c.concerned]),[['c1',2,1],['c2',1,0]]);
+ assert.deepEqual(Object.fromEntries(getFeedbackByFunction(feedback,customers).map(f=>[f.function,f.count])),{IT:1,Finance:1,HR:1});
+ assert.deepEqual(getFeedbackByFunction([],customers),[]);
+});

@@ -12,10 +12,11 @@ import {formatDate,captureValid} from './src/utils/dates';
 import {theme as t} from './src/theme/tokens';
 import {router,useLocalSearchParams} from 'expo-router';
 import React, {useEffect,useState,useRef,useMemo} from 'react';
-import {Alert,ActivityIndicator,FlatList,KeyboardAvoidingView,Platform,Pressable,RefreshControl,ScrollView,Text,View,Image} from 'react-native';
+import {Alert,AppState,ActivityIndicator,FlatList,KeyboardAvoidingView,Platform,Pressable,RefreshControl,ScrollView,Text,View,Image} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
 import * as DocumentPicker from 'expo-document-picker';
+import {File as LocalFile} from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import {ExpoSpeechRecognitionModule,useSpeechRecognitionEvent} from 'expo-speech-recognition';
 import * as Notifications from 'expo-notifications';
@@ -38,9 +39,23 @@ function Workspace(){
  // Set while a newly invited user, signed in with a temporary password, must choose their own.
  const [setup,setSetup]=useState<{url:string;email:string}|null>(null),[newPassword,setNewPassword]=useState(''),[confirmPassword,setConfirmPassword]=useState('');
  useEffect(()=>{if(demoMode){setSession({url:'demo'});setInitial(false);return;}SecureStore.getItemAsync('customer360.session').then(v=>{if(v)setSession(JSON.parse(v));}).catch(()=>{}).finally(()=>setInitial(false));},[]);
- async function request(path:string,body?:unknown,active=session){if(!active)throw Error('Please sign in again.');const response=await fetch(active.url+path,{method:body?'POST':'GET',credentials:'include',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(15000)});if(response.status===401){if(active===session && session)await clearSession();throw Error(session?'Your session expired. Sign in again.':'Check your email and password.');}const data=await response.json();if(!response.ok)throw Error(data.error||'Request failed');return data;}
+ async function request(path:string,body?:unknown,active=session){
+  if(!active)throw Error('Please sign in again.');
+  let response:Response|undefined;
+  // Mobile networks drop briefly; retry reads (never writes) once before giving up.
+  for(let attempt=0;!response;attempt++){
+   try{response=await fetch(active.url+path,{method:body?'POST':'GET',credentials:'include',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(20000)});}
+   catch(e){if(body||attempt>=1)throw Error((e as Error).name==='TimeoutError'||(e as Error).name==='AbortError'?'Customer 360 is taking too long to respond. Try again.':'Unable to reach Customer 360. Check your connection and try again.');await new Promise(r=>setTimeout(r,800));}
+  }
+  if(response.status===401){if(active===session && session)await clearSession();throw Error(session?'Your session expired. Sign in again.':'Check your email and password.');}
+  const data=await response.json().catch(()=>null);
+  if(!response.ok)throw Error(data?.error||(response.status>=500?'Customer 360 had a problem. Try again in a moment.':'Request failed ('+response.status+').'));
+  if(data===null)throw Error('Customer 360 sent an unexpected response. Try again.');
+  return data;
+ }
  async function refresh(active=session){if(demoMode){setRows(require('./src/dev/demo-data.json'));setMember({email:'priya.sharma@welspun.com',name:'Priya Sharma',role:'relationship_owner'});{const rows=require('./src/dev/demo-data.json') as Item[];const d=today();setAlerts([...rows.filter(r=>r.kind==='action'&&r.status!=='Closed'&&r.due&&r.due<d).slice(0,4).map(r=>({id:'n-overdue-'+r.id,title:'Overdue commitment',message:r.title,record:r})),...rows.filter(r=>r.kind==='feedback'&&r.sentiment==='Critical').slice(0,2).map(r=>({id:'n-critical-'+r.id,title:'Critical feedback',message:r.title,record:r})),...rows.filter(r=>r.kind==='meeting'&&r.status==='Completed').slice(0,2).map(r=>({id:'n-missing-'+r.id,title:'Post-meeting feedback missing',message:r.title,record:r}))]);}return;}setBusy(true);setError('');try{const [data,workspace,notifications]=await Promise.all([request('/api/records',undefined,active),request('/api/workspace',undefined,active),request('/api/notifications',undefined,active)]);setRows(data);setMember(workspace.member);setAlerts(notifications);}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
  useEffect(()=>{if(session){void refresh();if(!demoMode)void registerPush(session);}},[session]);
+ useEffect(()=>{if(!session||demoMode)return;const tap=Notifications.addNotificationResponseReceivedListener(()=>{setSelected(null);setPage('Home');void refresh();});const fg=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});return()=>{tap.remove();fg.remove();};},[session]);
  async function signIn(){
   setBusy(true);setError('');
   try{
@@ -126,7 +141,7 @@ function Workspace(){
  }
  function dismiss(){const close=()=>{setDraftReady(false);if(edit?.kind==='feedback'&&draftKey)void AsyncStorage.removeItem(draftKey);setEdit(null);setError('');};
  if(edit?.kind==='feedback'&&(title||notes||customerId||more))confirmDialog('Discard feedback draft?','Your unsaved feedback will be removed.','Discard',close);else close();}
- function capture(customer?:Item){setEdit({id:'',kind:'feedback',title:'',owner:member?.name,ownerEmail:member?.email});setTitle('');setCustomerId(customer?.id||'');setDate(today());setSentiment('Neutral');setNotes('');setCustomerQuery('');}
+ function capture(customer?:Item,meeting?:Item){setEdit({id:'',kind:'feedback',title:'',owner:member?.name,ownerEmail:member?.email,...(meeting?{meetingId:meeting.id,meetingType:meeting.type}:{})});setTitle('');setCustomerId(customer?.id||'');setDate(today());setSentiment('Neutral');setNotes('');setCustomerQuery('');}
  function openAction(action:Item){setPreview('');setPdf('');setEdit(action);setTitle(action.title);setCustomerId(action.customerId||'');setStatus(action.status||'Open');setNotes(String(action.closure||action.progressNotes||''));setConfirmed(!!action.confirmed);}
  async function save(){if(!edit||saving.current)return;saving.current=true;setBusy(true);setError('');try{if(!title.trim()||!customerId)throw Error('Choose a customer and enter a summary.');if(edit.kind==='action'&&status==='Closed'&&!notes.trim())throw Error('Enter closure remarks.');const data=edit.kind==='feedback'?{...edit,title,customerId,date,sentiment,description:notes}:{...edit,title,status,progressNotes:notes,closure:status==='Closed'?notes:edit.closure,confirmed};const saved=await request('/api/records',{id:edit.id||undefined,version:edit.version,kind:edit.kind,data});setRows(old=>[...old.filter(r=>r.id!==saved.id),saved]);setDraftReady(false);if(edit.kind==='feedback'&&draftKey)await AsyncStorage.removeItem(draftKey);setEdit(null);setToast(edit.kind==='feedback'?'Feedback saved':'Commitment updated');void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);await refresh();}catch(e){setError((e as Error).message);}finally{saving.current=false;setBusy(false);}}
  useSpeechRecognitionEvent('start',()=>setListening(true));useSpeechRecognitionEvent('end',()=>setListening(false));useSpeechRecognitionEvent('error',e=>{setListening(false);if(e.error!=='aborted'&&e.error!=='no-speech')Alert.alert('Voice input unavailable',e.message);});
@@ -141,7 +156,7 @@ function Workspace(){
   if(!asset.base64)throw Error('The photo could not be decoded. Choose a JPEG or PNG file.');
   // The Android image picker compression exporter returns JPEG bytes in its base64 field.
   if(!asset.base64.startsWith('/9j/'))throw Error('The camera did not return a JPEG photo.');
-  return {uri:'data:image/jpeg;base64,'+asset.base64,name:'evidence-'+Date.now()+'.jpg',mimeType:'image/jpeg',size:Math.floor(asset.base64.length*3/4)};}
+  return {uri:asset.uri,name:'evidence-'+Date.now()+'.jpg',mimeType:'image/jpeg',size:Math.floor(asset.base64.length*3/4)};}
  async function upload(record:Item,source:'camera'|'library'|'file'){
   if(uploading)return;setUploading(true);
   try{
@@ -150,9 +165,12 @@ function Workspace(){
    const suffix=picked.name.toLowerCase().split('.').pop();
    const mime=picked.mimeType?.replace('image/jpg','image/jpeg')||({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',pdf:'application/pdf'} as Record<string,string>)[suffix||''];
    if(!['application/pdf','image/png','image/jpeg'].includes(mime))throw Error('Choose a JPEG, PNG or PDF file.');
-   const fd=new FormData();fd.append('recordId',record.id);fd.append('file',{uri:picked.uri,name:picked.name,type:mime} as unknown as Blob);
-   const res=await fetch(session!.url+'/api/files',{method:'POST',credentials:'include',body:fd,signal:AbortSignal.timeout(15000)});
-   const evidence=await res.json();if(!res.ok)throw Error(evidence.error||'Upload failed.');
+   const fd=new FormData();fd.append('recordId',record.id);// Expo's fetch can't send React Native's {uri,name,type} parts ("Unsupported FormDataPart implementation");
+   // it accepts any part with bytes(), so read the picked file through expo-file-system.
+   const local=new LocalFile(picked.uri);
+   fd.append('file',{name:picked.name,type:mime,size:picked.size,bytes:()=>local.bytes()} as unknown as Blob);
+   const res=await fetch(session!.url+'/api/files',{method:'POST',credentials:'include',body:fd,signal:AbortSignal.timeout(60000)});
+   const evidence=await res.json().catch(()=>({}));if(!res.ok)throw Error(evidence.error||(res.status===413?'Choose a file smaller than 4 MB.':'Upload failed ('+res.status+').'));
    const saved=await request('/api/records',{id:record.id,version:record.version,kind:record.kind,data:{...record,attachments:[...(Array.isArray(record.attachments)?record.attachments:[]),evidence]}});
    setRows(old=>old.map(r=>r.id===saved.id?saved:r));setEdit(old=>old&&old.id===saved.id?{...old,version:saved.version,attachments:saved.attachments}:old);setToast('Evidence attached');
   }catch(e){Alert.alert('Unable to attach',(e as Error).message,[{text:'Cancel'},{text:'Retry',onPress:()=>void upload(record,source)}]);}finally{setUploading(false);}
@@ -174,7 +192,7 @@ function Workspace(){
  const brief=selected?latest(selected.id):[];
  const offline=/network request failed|offline|failed to fetch/i.test(error);
  function navigate(tab:string){if(tab==='Capture'){void startCapture();return;}setSelected(null);setPage(tab);}
- function showRecord(r:Item){if(r.kind==='action'){setError('');openAction(r);}else setSelected(customers.find(c=>c.id===r.customerId)||null);}
+ function showRecord(r:Item){const customer=customers.find(c=>c.id===r.customerId)||null;if(r.kind==='action'){setError('');openAction(r);return;}if(r.kind==='meeting'&&String(r.date||'')<=today()&&r.status!=='Cancelled'&&!rows.some(f=>f.kind==='feedback'&&f.meetingId===r.id)){Alert.alert(r.title,'No feedback has been captured for this meeting yet.',[{text:'Capture feedback',onPress:()=>capture(customer||undefined,r)},{text:'Open brief',onPress:()=>setSelected(customer)},{text:'Cancel',style:'cancel'}]);return;}setSelected(customer);}
  function customerCard(c:Item){const f=latest(c.id)[0];const openCount=open.filter(r=>r.customerId===c.id).length;const lateCount=open.filter(r=>r.customerId===c.id&&late(r)).length;
   return <Card key={c.id} label={'Open brief for '+c.title} onPress={()=>setSelected(c)}><View style={ui.rowNoWrap}><Avatar name={c.title}/><View style={ui.grow}><Label kind="title" lines={1}>{c.title}</Label><Muted lines={1}>{[String(c.function||''),f?.date?'Last met '+formatDate(f.date):'No feedback yet'].filter(Boolean).join(' · ')}</Muted></View><ChevronRight size={18} color={t.color.textDisabled}/></View>
   {(!!f?.sentiment||openCount>0)&&<View style={[ui.row,{marginTop:t.space.sm,marginLeft:52}]}>{!!f?.sentiment&&<SentimentChip value={f.sentiment}/>}{openCount>0&&<Badge label={openCount+' open'} tone="neutral"/>}{lateCount>0&&<Badge label={lateCount+' overdue'} tone="danger"/>}</View>}</Card>;}
@@ -234,7 +252,7 @@ function Workspace(){
   {brief.some(r=>r.sentiment)&&<><SectionHeader title="Sentiment trend"/><Card><View style={[ui.row,{gap:6}]}>{brief.filter(r=>r.sentiment).slice(0,5).reverse().map((r,i,arr)=><React.Fragment key={r.id}><SentimentChip value={r.sentiment!}/>{i<arr.length-1&&<ChevronRight size={14} color={t.color.textDisabled}/>}</React.Fragment>)}</View><Muted>Oldest to newest</Muted></Card></>}
   <SectionHeader title="Open commitments" count={selOpen.length}/>{selOpen.length?selOpen.map(actionCard):<EmptyState title="No open commitments" helper="Nothing pending with this customer."/>}
   {(['concerns','appreciation'] as const).map(key=>{const items=brief.filter(r=>r[key]).slice(0,3);return items.length?<View key={key} style={{gap:t.space.sm}}><SectionHeader title={key==='appreciation'?'Recent appreciation':'Key concerns'}/><Card tone={key==='concerns'?'warning':undefined}>{items.map((r,i)=><View key={r.id} style={[{gap:2},i>0&&{marginTop:t.space.sm,paddingTop:t.space.sm,borderTopWidth:1,borderColor:t.color.border}]}><Label>{String(r[key])}</Label><Muted>{formatDate(r.date||'')}</Muted></View>)}</Card></View>:null;})}
-  <SectionHeader title="Last conversations"/>{selHistory.length?<Card>{selHistory.map((r,i)=><TimelineItem key={r.id} last={i===selHistory.length-1} title={String(r.meetingType||r.kind)} date={formatDate(r.date||'')}><Pressable accessibilityRole="button" accessibilityLabel={'Expand '+r.title} onPress={()=>setExpanded(expanded===r.id?'':r.id)}><Label kind="callout">{r.title}</Label>{!!r.description&&<Text numberOfLines={expanded===r.id?undefined:2} style={[t.type.callout,{color:t.color.textSecondary}]}>{String(r.description)}</Text>}</Pressable>{!!r.sentiment&&<SentimentChip value={r.sentiment}/>}</TimelineItem>)}</Card>:<EmptyState title="No conversations yet"/>}
+  <SectionHeader title="Last conversations"/>{selHistory.length?<Card>{selHistory.map((r,i)=><TimelineItem key={r.id} last={i===selHistory.length-1} title={String(r.meetingType||r.kind)} date={formatDate(r.date||'')}><Pressable accessibilityRole="button" accessibilityLabel={'Expand '+r.title} onPress={()=>setExpanded(expanded===r.id?'':r.id)}><Label kind="callout">{r.title}</Label>{!!r.customerRepresentative&&<Muted lines={1}>{"From "+String(r.customerRepresentative)}</Muted>}{!!r.description&&<Text numberOfLines={expanded===r.id?undefined:2} style={[t.type.callout,{color:t.color.textSecondary}]}>{String(r.description)}</Text>}</Pressable>{!!r.sentiment&&<SentimentChip value={r.sentiment}/>}</TimelineItem>)}</Card>:<EmptyState title="No conversations yet"/>}
  </>:page==='Home'?<>
   <View style={{gap:2,marginTop:t.space.xs}}><Muted kind="callout">{stamp.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</Muted><Label kind="display">Good {stamp.getHours()<12?'morning':stamp.getHours()<18?'afternoon':'evening'}{member?.name?', '+member.name.split(' ')[0]:''}</Label></View>
   <Pressable accessibilityRole="button" accessibilityLabel="Capture feedback" onPress={()=>void startCapture()} style={({pressed})=>[{flexDirection:'row',alignItems:'center',gap:t.space.md,padding:t.space.lg,borderRadius:t.radius.card,backgroundColor:t.primary[700]},pressed&&ui.pressed]}>
@@ -259,6 +277,7 @@ function Workspace(){
  <BottomSheet visible={!!edit} title={edit?.kind==='feedback'?'Capture feedback':'Update commitment'} close={dismiss} footer={saveButton}>
  {message}{edit?.kind==='feedback'?<>
  <CustomerPicker customers={recent} selected={customerId} select={setCustomerId} query={customerQuery} search={setCustomerQuery}/>
+ <TextField label="Customer representative" value={String(edit.customerRepresentative||'')} onChange={v=>setEdit(e=>e?{...e,customerRepresentative:v}:e)} autoCapitalize="words" placeholder="Who gave this feedback?"/>
  <View style={{gap:6}}><TextField label="What was discussed?" value={title} onChange={setTitle} multiline placeholder="Key takeaways, concerns and what happens next"/>
   <Pressable accessibilityRole="button" accessibilityLabel={listening?'Stop listening':'Dictate summary'} onPress={()=>void toggleVoice()} style={({pressed})=>[{flexDirection:'row',alignItems:'center',gap:t.space.sm,alignSelf:'flex-start',paddingHorizontal:t.space.md,height:40,borderRadius:t.radius.chip,backgroundColor:listening?t.color.danger.bg:t.primary[50]},pressed&&ui.pressed]}><Mic size={18} color={listening?t.color.danger.fg:t.primary[700]}/><Label kind="callout" color={listening?t.color.danger.fg:t.primary[700]}>{listening?'Listening… tap to stop':'Dictate'}</Label></Pressable></View>
  <View style={{gap:6}}><Label kind="callout" color={t.color.textSecondary}>Overall sentiment</Label><View style={[ui.row,{gap:t.space.sm}]}>{['Positive','Neutral','Concerned','Critical'].map(v=>{const on=sentiment===v;const tone=t.color[({Positive:'success',Neutral:'neutral',Concerned:'warning',Critical:'danger'} as const)[v as 'Positive']];return <Pressable key={v} accessibilityRole="radio" accessibilityLabel={v} accessibilityState={{checked:on}} onPress={()=>setSentiment(v)} style={[ui.chip,{backgroundColor:on?tone.bg:t.color.surface,borderColor:on?tone.fg:t.color.border}]}><Label kind="callout" color={on?tone.fg:t.color.text}>{v}</Label></Pressable>;})}</View></View>

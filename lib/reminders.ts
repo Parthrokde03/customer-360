@@ -6,6 +6,7 @@ export function reminders(rows:RecordItem[], today:string) {
     if(r.kind==='action'&&r.status!=='Closed'&&r.status!=='Cancelled') {
       if(r.due&&r.due<today)add('overdue','overdue','Overdue commitment','urgent');
       else if(r.due&&r.due<=new Date(Date.parse(today)+3*86400000).toISOString().slice(0,10))add('overdue','due','Commitment due soon');
+      if(!r.due)add('overdue','undated','Open commitment has no due date','normal');
       if(r.confirmationRequired&&!r.confirmed&&r.closure)add('overdue','confirm','Customer confirmation pending');
     }
     if(r.kind==='meeting') {
