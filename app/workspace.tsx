@@ -455,6 +455,8 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
   const [members, setMembers] = useState<Membership[]>([]);
   const [member, setMember] = useState<Membership | null>(null);
   const gccLeaders = sample ? demoLeaders : members.filter(m=>m.active).map(m=>({id:m.email,name:m.name,email:m.email,role:m.role,department:m.functions.join(', ')}));
+  // Only leadership may hand a customer to someone else; other roles stay the owner of what they create.
+  const lockedCustomerOwner = !sample && modal === 'customer' && !!member && member.role !== 'admin' && member.role !== 'ceo';
   const [viewMode, setViewMode] = useState<'table' | 'card'>('table');
   const [captureMode, setCaptureMode] = useState<'quick' | 'detailed'>('quick');
   const [showCommandPalette, setShowCommandPalette] = useState(false);
@@ -3416,11 +3418,11 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <select 
                     required={modal === 'action'}
                     name={sample ? "owner" : "ownerEmail"} 
-                    defaultValue={sample ? edit?.owner || selectedCustomer?.owner || '' : edit?.ownerEmail || selectedCustomer?.ownerEmail || ''}
+                    defaultValue={sample ? edit?.owner || selectedCustomer?.owner || '' : edit?.ownerEmail || (lockedCustomerOwner ? member?.email : selectedCustomer?.ownerEmail) || ''}
                     className="form-select"
                   >
-                    <option value="">Select owner</option>
-                    {gccLeaders.map(l => (
+                    {!lockedCustomerOwner && <option value="">Select owner</option>}
+                    {gccLeaders.filter(l => !lockedCustomerOwner || l.email === (edit?.ownerEmail || member?.email)).map(l => (
                       <option key={l.id} value={sample ? l.name : l.email}>{l.name}</option>
                     ))}
                   </select>
