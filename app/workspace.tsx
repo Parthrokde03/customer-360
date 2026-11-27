@@ -1888,7 +1888,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                     {recentInteractions(rows,selectedCustomer.id).map(f => (
                       <div key={f.id} className="brief-timeline-item">
                         <span className="brief-timeline-date">{formatShortDate(f.date)}</span>
-                        <span className="brief-timeline-title">{f.title} · {f.kind}</span>
+                        <span className="brief-timeline-title">{f.title} · {f.kind === 'discussion' ? 'discussion point' : f.kind}</span>
                         <Badge value={f.sentiment||f.status} size="small" />
                       </div>
                     ))}
@@ -3517,7 +3517,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <select 
                     required={modal === 'action'}
                     name={sample ? "owner" : "ownerEmail"} 
-                    defaultValue={sample ? edit?.owner || selectedCustomer?.owner || '' : edit?.ownerEmail || (lockedCustomerOwner ? member?.email : selectedCustomer?.ownerEmail) || ''}
+                    defaultValue={sample ? edit?.owner || selectedCustomer?.owner || '' : edit?.ownerEmail || (lockedCustomerOwner || modal === 'discussion' ? member?.email : selectedCustomer?.ownerEmail) || ''}
                     className="form-select"
                   >
                     {!lockedCustomerOwner && <option value="">Select owner</option>}
