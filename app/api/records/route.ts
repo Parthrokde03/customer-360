@@ -53,10 +53,13 @@ export async function POST(req:Request) {
     const now=new Date().toISOString(); const payload=JSON.stringify(after);
     const store=env.DB!;
     const related:RecordItem[]=[];
-    const discussionAction=kind==='discussion'&&!!data.actionOwnerEmail&&data.status!=='Open';
+    const discussionAction=kind==='discussion'&&!!(data.actionOwnerEmail||data.actionOwnerName)&&data.status!=='Open';
     if((kind==='feedback'&&data.requiresAction||discussionAction)&&!all.some(r=>r.kind==='action'&&(r.feedbackId===id||r.discussionId===id||r.id===`${id}:action`))) {
-      const [owner]=await db.select().from(workspaceMembers).where(and(eq(workspaceMembers.email,String(data.actionOwnerEmail)),eq(workspaceMembers.workspace,workspace),eq(workspaceMembers.active,true)));
-      if(!owner)throw new HttpError(400,'Select an active action owner.');
+      // A typed owner name is matched to an active member (by name or email); anyone else is tracked by the person recording it.
+      const typed=String(data.actionOwnerName||data.actionOwnerEmail||'').trim();
+      const active=await db.select().from(workspaceMembers).where(and(eq(workspaceMembers.workspace,workspace),eq(workspaceMembers.active,true)));
+      const owner=active.find(m=>m.email.toLowerCase()===typed.toLowerCase()||m.name.trim().toLowerCase()===typed.toLowerCase())||{email:member.email,name:typed};
+      if(!typed)throw new HttpError(400,'Enter the action owner.');
       const action:RecordItem={id:`${id}:action`,kind:'action',title:String(discussionAction?(data.actionDescription||data.decision||data.title):data.actionDescription),description:String(discussionAction?[`Discussion point: ${data.title}`,data.customerResponse&&`Customer response: ${data.customerResponse}`,data.decision&&`Decision: ${data.decision}`].filter(Boolean).join('\n'):(data.immediateAction||data.actionDescription)),customerId:after.customerId,...(discussionAction?{discussionId:id}:{feedbackId:id}),meetingId:after.meetingId,ownerEmail:owner.email,owner:owner.name,function:after.function||parent?.function,due:String(data.actionDue),priority:after.priority||(after.sentiment==='Critical'?'Critical':after.sentiment==='Concerned'?'High':'Medium'),status:'Open',createdAt:now,createdBy:member.email,updatedBy:member.email,sensitive:after.sensitive,allowedEmails:after.allowedEmails};
       if(!canWrite(member,action,parent))throw new HttpError(403,'Your role cannot create this action.');
       related.push(action);

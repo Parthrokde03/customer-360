@@ -20,7 +20,7 @@ export const recordSchema = z.object({
   immediateAction: optionalText, improvementTheme: z.string().max(200).optional(), appreciationTheme: z.string().max(200).optional(), concernTheme: z.string().max(200).optional(),
   requiresAction:z.boolean().optional(), actionOwnerEmail:z.union([z.string().email(),z.literal('')]).optional(), actionDue:z.union([date,z.literal('')]).optional(), actionDescription:optionalText,
   customerRepresentative:z.string().trim().max(200).optional(),
-  customerResponse:optionalText, decision:optionalText,
+  customerResponse:optionalText, actionOwnerName:z.string().trim().max(200).optional(), decision:optionalText,
   stakeholderTitle:optionalText, stakeholderFunction:optionalText, stakeholderLocation:optionalText, stakeholderCriticality:z.enum(['low','medium','high','executive']).optional(), stakeholderLeaders:z.array(z.string().max(200)).max(100).optional(),
   additionalStakeholders:z.array(z.object({id:z.string().max(100).optional(),name:z.string().trim().min(1).max(200),title:z.string().max(200),criticality:z.enum(['low','medium','high','executive']),function:optionalText,location:optionalText,leaders:z.array(z.string().max(200)).max(100).optional()}).passthrough()).max(100).optional(),
   attachments: z.array(z.object({id:z.string().uuid(),name:z.string().max(255),type:z.string().max(100),size:z.number().max(5*1024*1024)})).max(10).optional(),
@@ -36,10 +36,10 @@ export function validateRecord(kind: string, value: unknown) {
   }
   if (kind === 'meeting') { date.parse(data.date); z.enum(['Scheduled','Completed','Cancelled','Rescheduled']).parse(data.status); }
   if (kind === 'feedback' || kind === 'escalation') date.parse(data.date);
-  if(kind==='feedback'&&data.requiresAction){date.parse(data.actionDue);z.string().email().parse(data.actionOwnerEmail);if(!data.actionDescription?.trim())throw new ValidationError('Describe the required action.');}
+  if(kind==='feedback'&&data.requiresAction){date.parse(data.actionDue);if(!data.actionOwnerName&&!data.actionOwnerEmail)throw new ValidationError('Enter the action owner.');if(!data.actionDescription?.trim())throw new ValidationError('Describe the required action.');}
   if (kind === 'discussion') {
     date.parse(data.date); z.enum(['Open','Discussed','Closed']).parse(data.status);
-    if (data.actionOwnerEmail) { if (!data.actionDue) throw new ValidationError('Set an expected closure date for the follow-up action.'); date.parse(data.actionDue); }
+    if (data.actionOwnerEmail || data.actionOwnerName) { if (!data.actionDue) throw new ValidationError('Set an expected closure date for the follow-up action.'); date.parse(data.actionDue); }
     if (data.status !== 'Open' && !data.customerResponse?.trim() && !data.decision?.trim()) throw new ValidationError('Record the customer response or decision before marking this point discussed.');
   }
   if (kind === 'escalation') z.enum(['Open','Under Review','In Progress','Resolved','Closed']).parse(data.status);

@@ -3672,14 +3672,12 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <label className="form-label">Decision taken<textarea name="decision" defaultValue={String(edit?.decision || '')} placeholder="What was agreed?" className="form-textarea" /></label>
                   <div className="form-row">
                     <label className="form-label">Follow-up action owner
-                      <select name="actionOwnerEmail" defaultValue={String(edit?.actionOwnerEmail || '')} disabled={!!edit?.id && rows.some(r => r.id === `${edit.id}:action`)} className="form-select">
-                        <option value="">No follow-up action</option>
-                        {gccLeaders.map(l => <option key={l.id} value={l.email}>{l.name}</option>)}
-                      </select>
+                      <input name="actionOwnerName" list="discussion-owner-names" maxLength={200} autoComplete="off" placeholder="Type a name (optional)" defaultValue={String(edit?.actionOwnerName || gccLeaders.find(l => l.email === edit?.actionOwnerEmail)?.name || '')} disabled={!!edit?.id && rows.some(r => r.id === `${edit.id}:action`)} className="form-input" />
+                      <datalist id="discussion-owner-names">{gccLeaders.map(l => <option key={l.id} value={l.name} />)}</datalist>
                     </label>
                     <label className="form-label">Expected closure date<input type="date" name="actionDue" defaultValue={String(edit?.actionDue || '')} disabled={!!edit?.id && rows.some(r => r.id === `${edit.id}:action`)} className="form-input" /></label>
                   </div>
-                  <p className="form-hint">{edit?.id && rows.some(r => r.id === `${edit.id}:action`) ? 'A follow-up action is already tracked under Actions.' : 'Choosing an owner creates a tracked action when you mark the point Discussed or Closed.'}</p>
+                  <p className="form-hint">{edit?.id && rows.some(r => r.id === `${edit.id}:action`) ? 'A follow-up action is already tracked under Actions.' : 'Naming an owner creates a tracked action when you mark the point Discussed or Closed. Team members get it and its reminders; any other name is tracked by you.'}</p>
                 </fieldset>
               )}
               {modal==='action' && <label className="form-label">Progress notes<textarea name="progressNotes" defaultValue={String(edit?.progressNotes||'')} className="form-textarea" /></label>}
