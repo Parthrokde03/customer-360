@@ -242,7 +242,7 @@ export function WorkspaceAccess({ signedIn, onChange, customers = [] }: { signed
           );
         })}
       </ul>
-      <p className="team-foot"><ShieldCheck size={14} /> Disabling a member or resetting their password signs them out of every browser and device immediately.</p>
+      {isAdmin && <p className="team-foot"><ShieldCheck size={14} /> Disabling a member or resetting their password signs them out of every browser and device immediately.</p>}
     </section>
   );
 }
