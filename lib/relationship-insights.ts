@@ -2,7 +2,8 @@ import type {RecordItem} from '../db/schema';
 export function recentInteractions(rows:RecordItem[],customerId:string){
  const records=rows.filter(r=>r.customerId===customerId);
  const linked=new Set(records.filter(r=>r.kind==='feedback').map(r=>r.meetingId));
- return records.filter(r=>r.kind==='feedback'||r.kind==='meeting'&&r.status!=='Cancelled'&&!linked.has(r.id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))).slice(0,5);
+ const today=new Date().toLocaleDateString('en-CA');
+ return records.filter(r=>r.kind==='feedback'||r.kind==='meeting'&&r.status!=='Cancelled'&&String(r.date||'')<=today&&!linked.has(r.id)).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,5);
 }
 export function leaderConnections(rows:RecordItem[]){
  const leaders=new Map<string,{customers:Set<string>;interactions:number;openActions:number}>();
@@ -34,7 +35,9 @@ export function feedbackThemes(rows:RecordItem[],field:'concernTheme'|'improveme
    :field==='improvementTheme'?(!!r.suggestions||!!r.expectations||['Suggestion','New Requirement'].includes(String(r.category||'')))
    :(!!r.appreciation||r.sentiment==='Positive'||r.category==='Appreciation');
   if(!tag&&!fits)continue;
-  const key=tag?tag.charAt(0).toUpperCase()+tag.slice(1):fn;
+  // Untagged: group by the issue category when it is specific, otherwise by function.
+  const category=String(r.category||'').trim();
+  const key=tag?tag.charAt(0).toUpperCase()+tag.slice(1):category&&!['General Feedback','Appreciation'].includes(category)?category:fn;
   const prev=counts.get(key);counts.set(key,{count:(prev?.count||0)+1,tagged:!!tag||!!prev?.tagged});
  }
  return [...counts].map(([theme,v])=>({theme,count:v.count,tagged:v.tagged})).sort((a,b)=>b.count-a.count);
@@ -43,6 +46,6 @@ export function acknowledgementPoints(rows:RecordItem[],customerId:string){
  const relevant=rows.filter(r=>r.customerId===customerId);
  return [
  ...relevant.filter(r=>r.kind==='action'&&!['Closed','Cancelled'].includes(r.status||'')).map(r=>`Confirm progress: ${r.title} — ${r.owner||'unassigned'}, due ${r.due?new Date(r.due+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'not set'}`),
- ...relevant.filter(r=>r.kind==='feedback').sort((a,b)=>String(b.date).localeCompare(String(a.date))).flatMap(r=>[r.concerns&&`Acknowledge concern: ${r.concerns}`,r.expectations&&`Confirm expectation: ${r.expectations}`,r.appreciation&&`Thank the customer: ${r.appreciation}`].filter(Boolean).map(String))
+ ...relevant.filter(r=>r.kind==='feedback').sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.createdAt||'').localeCompare(String(a.createdAt||''))).flatMap(r=>[r.concerns&&`Acknowledge concern: ${r.concerns}`,r.expectations&&`Confirm expectation: ${r.expectations}`,r.appreciation&&`Thank the customer: ${r.appreciation}`].filter(Boolean).map(String))
  ].slice(0,8);
 }

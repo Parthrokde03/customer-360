@@ -37,7 +37,14 @@ export async function POST(req:Request) {
     }
     if(kind==='action') validateActionChange(before,after,member);
     for(const [field,sourceKind] of [['feedbackId','feedback'],['meetingId','meeting']] as const) {
-      if(after[field]) {const source=all.find(r=>r.id===after[field]&&r.kind===sourceKind&&r.customerId===after.customerId); if(!source||!canRead(member,source,parent)) throw new HttpError(400,'Source must be an accessible record for the same customer.');}
+      if (!after[field]) continue;
+      const source = all.find(r => r.id === after[field] && r.kind === sourceKind && r.customerId === after.customerId);
+      // Updating progress preserves the manager's link without granting access to its contents.
+      const retainedLink = kind === 'action' && member.role === 'action_owner' &&
+        before?.[field] === after[field] && before?.customerId === after.customerId;
+      if (!source || (!retainedLink && !canRead(member, source, parent))) {
+        throw new HttpError(400,'Source must be an accessible record for the same customer.');
+      }
     }
     for(const file of (data.attachments||[])) {
       const [stored]=await db.select().from(secureFiles).where(and(eq(secureFiles.id,file.id),eq(secureFiles.workspace,workspace),eq(secureFiles.recordId,id)));
@@ -64,7 +71,7 @@ export async function POST(req:Request) {
     if(!result[0].results.length) throw new HttpError(409,'This record changed. Refresh before saving.');
     return Response.json({...after,version:now,relatedRecords:related.map(r=>({...r,version:now}))});
   } catch(e) {
-    if(e instanceof z.ZodError) return Response.json({error:e.issues.map(i=>`${i.path.join('.')}: ${i.message}`).join('; ')},{status:400});
+    if(e instanceof z.ZodError) return Response.json({error:e.issues.map(i=>i.path.length?`${i.path.join('.')}: ${i.message}`:i.message).join('; ')},{status:400});
     if(e instanceof SyntaxError) return Response.json({error:'Invalid JSON.'},{status:400});
     if(e instanceof Error && e.name==='ValidationError') return Response.json({error:e.message},{status:400});
     return failure(e);

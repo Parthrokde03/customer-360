@@ -30,9 +30,9 @@ export default function AccountPage() {
         <div className="login-brand">Welspun GCC</div>
         <h1 id="account-title">Change password</h1>
         <form className="login-form" onSubmit={submit}>
-          <label className="form-label">Current password<input className="form-input" type="password" name="current" autoComplete="current-password" required /></label>
-          <label className="form-label">New password (at least 12 characters)<input className="form-input" type="password" name="next" autoComplete="new-password" minLength={12} required /></label>
-          <label className="form-label">Confirm new password<input className="form-input" type="password" name="confirm" autoComplete="new-password" minLength={12} required /></label>
+          <label className="form-label">Current password<input className="form-input" type="password" name="current" autoComplete="current-password" placeholder="Your current password" required /></label>
+          <label className="form-label">New password (at least 12 characters)<input className="form-input" type="password" name="next" autoComplete="new-password" minLength={12} placeholder="At least 12 characters" required /></label>
+          <label className="form-label">Confirm new password<input className="form-input" type="password" name="confirm" autoComplete="new-password" minLength={12} placeholder="Type it again" required /></label>
           {message && <p role={message.ok ? 'status' : 'alert'} className={message.ok ? undefined : 'login-error'}>{message.text}</p>}
           <button className="btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</button>
           <p><a href="/">Back to workspace</a></p>

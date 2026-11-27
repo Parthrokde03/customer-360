@@ -56,7 +56,7 @@ const initials = (s: string) => s?.split(' ').map(x => x[0]).slice(0, 2).join(''
 
 const formatDate = (dateStr?: string) => {
   if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return localDay(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 };
 
 async function apiJson<T = any>(res: Response): Promise<T> {
@@ -69,14 +69,17 @@ const isValidDate = (dateStr?: string) => !!dateStr && !Number.isNaN(new Date(da
 
 const formatShortDate = (dateStr?: string) => {
   if (!dateStr) return '';
-  return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return localDay(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 };
 
+// Date-only strings (YYYY-MM-DD) are calendar days in the viewer's zone, not UTC midnight.
+const localDay = (dateStr: string) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr); const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(dateStr); d.setHours(0, 0, 0, 0); return d; };
+const dayDiff = (a: Date, b: Date) => Math.round((a.getTime() - b.getTime()) / 86400000);
 const getRelativeTime = (dateStr?: string) => {
   if (!dateStr) return '';
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffDays = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const diffDays = dayDiff(today, localDay(dateStr));
+  if (diffDays < 0) return formatShortDate(dateStr);
   if (diffDays === 0) return 'Today';
   if (diffDays === 1) return 'Yesterday';
   if (diffDays < 7) return `${diffDays} days ago`;
@@ -88,8 +91,7 @@ const getDaysUntil = (dateStr?: string) => {
   if (!dateStr) return 0;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr);
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  return dayDiff(localDay(dateStr), today);
 };
 
 const getCurrentGreeting = () => {
@@ -730,7 +732,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
       const matchesDateRange = (!dateRangeFilter.start || !r.date || r.date >= dateRangeFilter.start) &&
         (!dateRangeFilter.end || !r.date || r.date <= dateRangeFilter.end);
       const parent=allCustomers.find(c=>c.id===(r.customerId||r.id));
-      const matchesExtra=page!=='Search'||((statusFilter==='All'||r.status===statusFilter)&&(categoryFilter==='All'||r.category===categoryFilter)&&(customerFilter==='All'||(r.customerId||r.id)===customerFilter)&&(!stakeholderFilter||JSON.stringify([parent?.stakeholder,parent?.additionalStakeholders]).toLowerCase().includes(stakeholderFilter.toLowerCase())));
+      const matchesExtra=page!=='Search'||((statusFilter==='All'||r.status===statusFilter)&&(categoryFilter==='All'||r.category===categoryFilter)&&(customerFilter==='All'||(r.customerId||r.id)===customerFilter)&&(!stakeholderFilter||(r.customerRepresentative?String(r.customerRepresentative):JSON.stringify([parent?.stakeholder,parent?.additionalStakeholders,r.customerParticipants])).toLowerCase().includes(stakeholderFilter.toLowerCase())));
       return matchesQuery && matchesFilter && matchesSentiment && matchesOwner && matchesFunction && matchesDateRange && matchesExtra;
     });
   }, [query, filter, sentimentFilter, ownerFilter, functionFilter, dateRangeFilter, allCustomers,page,statusFilter,categoryFilter,customerFilter,stakeholderFilter]);
@@ -1180,7 +1182,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
               )}
             </div>
             <span className="row-actions">
-              {m.status==='Completed' && <span role="button" tabIndex={0} className="chip-btn primary" onClick={ev=>{ev.stopPropagation();openModal('feedback',{id:'',kind:'feedback',title:'',customerId:m.customerId,meetingId:m.id,date:m.date});}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}><MessageSquarePlus size={14} /> Capture feedback</span>}
+              {m.status==='Completed' && !allFeedback.some(f=>f.meetingId===m.id) && <span role="button" tabIndex={0} className="chip-btn primary" onClick={ev=>{ev.stopPropagation();openModal('feedback',{id:'',kind:'feedback',title:'',customerId:m.customerId,meetingId:m.id,date:m.date});}} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}><MessageSquarePlus size={14} /> Capture feedback</span>}
               <span role="button" tabIndex={0} className="chip-btn" onClick={(e) => { e.stopPropagation(); openCustomerProfile(m.customerId!); setTab('Brief'); }} onKeyDown={ev=>{if(ev.key==='Enter'){ev.preventDefault();ev.currentTarget.click();}}}>
                 <FileText size={14} /> Brief
               </span>
@@ -1249,7 +1251,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
     if (!selectedCustomer) return null;
 
     const customerFeedback = allFeedback.filter(f => f.customerId === selectedCustomer.id)
-      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
     const customerActions = allActions.filter(a => a.customerId === selectedCustomer.id);
     const customerMeetings = allMeetings.filter(m => m.customerId === selectedCustomer.id);
     const customerOpenActions = customerActions.filter(a => a.status !== 'Closed' && a.status !== 'Cancelled');
@@ -2770,7 +2772,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                       return (
                         <section className="analytics-card theme-card" key={field}>
                           <h3>{meta.title}</h3>
-                          <p>{meta.sub} · grouped by theme tag, or by function when untagged</p>
+                          <p>{meta.sub} · grouped by theme tag, then issue category, then function</p>
                           {list.length ? (
                             <ol className="theme-list">
                               {list.map(t => (
@@ -2800,7 +2802,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                               </div>
                             </div>
                             <div className="leader-stats">
-                              <span className="leader-stat">{l.interactions} interactions</span>
+                              <span className="leader-stat">{l.interactions} interaction{l.interactions === 1 ? '' : 's'}</span>
                               <span className="leader-stat">{l.openActions} open action{l.openActions === 1 ? '' : 's'}</span>
                             </div>
                           </div>
@@ -3427,7 +3429,7 @@ export default function Workspace({ signedIn, userName, userEmail, localLogin }:
                   <label className="form-label">
                     {modal === 'action' ? 'Due Date' : 'Date'}
                     <input 
-                      required
+                      required={modal !== 'action'}
                       type="date"
                       name={modal === 'action' ? 'due' : 'date'}
                       defaultValue={

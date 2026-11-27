@@ -47,7 +47,7 @@ export default async function Page({ searchParams }: {
             </label>
             <label className="form-label">
               Password
-              <input className="form-input" type="password" name="password" autoComplete="current-password" required />
+              <input className="form-input" type="password" name="password" autoComplete="current-password" placeholder="Enter your password" required />
             </label>
             <button className="btn-primary" type="submit">Sign in</button>
             <p className="login-help">New here? Sign in with the temporary password from your invitation email. Forgot your password? Ask your workspace administrator to reset it.</p>
