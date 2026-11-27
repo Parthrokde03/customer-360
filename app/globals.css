@@ -5688,3 +5688,5 @@ html:has(.modal-backdrop), body:has(.modal-backdrop) { overflow: hidden; }
 
 /* Action owners update assigned actions only; creation controls would always be refused. */
 .read-only-role [data-create]{display:none!important}
+
+.topbar kbd, header kbd, kbd{white-space:nowrap}
