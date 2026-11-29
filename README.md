@@ -1,10 +1,12 @@
 # Customer 360 — Welspun GCC
 
+[![Live demo](https://img.shields.io/badge/Live_demo-Vercel-000?logo=vercel&logoColor=white&style=for-the-badge)](https://customer-360-theta.vercel.app)
+
 **One Customer, One Memory, One GCC View.**
 
 Customer 360 keeps customer details, meeting discussions, feedback and follow-up commitments in one place, so every leader walks into a customer meeting knowing what was said before and what was promised.
 
-**Live app:** https://customer-360-theta.vercel.app  
+**Live app:** [customer-360-theta.vercel.app](https://customer-360-theta.vercel.app)  
 **Android app:** native companion app (APK provided with the submission; source in [`mobile/`](mobile))
 
 ---
