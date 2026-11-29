@@ -1,42 +1,118 @@
-# Welspun GCC — Customer 360
+# Customer 360 — Welspun GCC
 
-## Production
+**One Customer, One Memory, One GCC View.**
 
-Open [Customer 360](https://customer-360-theta.vercel.app/). The Vercel web app uses Neon PostgreSQL. The Android app connects to the same API using a device key issued in Administration.
+Customer 360 keeps customer details, meeting discussions, feedback and follow-up commitments in one place, so every leader walks into a customer meeting knowing what was said before and what was promised.
 
-See [the client acceptance report](CLIENT-ACCEPTANCE.md) for requirement coverage, tested scenarios, onboarding and outstanding physical-device checks. The current Android build is packaged locally under `outputs/submission`.
+**Live app:** https://customer-360-theta.vercel.app  
+**Android app:** native companion app (APK provided with the submission; source in [`mobile/`](mobile))
 
-For PostgreSQL development use a separate development database, configure `DATABASE_URL`, run `node scripts/provision-postgres.mjs` against that database, then run `npx next dev`. On first provisioning the script stores the reviewer credentials in the ignored local runtime directory, which must exist. Vercel uses the Next.js build command in `vercel.json`.
+---
 
-## Historical Cloudflare prototype
+## Features
 
-The following commands and notes describe the earlier Cloudflare implementation and its tests. They predate the PostgreSQL migration.
+- **Pre-meeting brief dashboard** with an AI executive summary of past interactions, sentiment and open commitments
+- **Customers and stakeholders**: one profile per customer with its full interaction history
+- **Interactions and feedback**: record meetings, discussion points (with who raised them), feedback and sentiment
+- **Action tracking**: feedback that needs follow-up becomes an action with an owner, deadline, priority, progress updates, evidence (PDF/image) and closure with customer confirmation
+- **Alerts and reminders**: overdue and upcoming actions, escalations, in-app and device reminders
+- **Role-based access**: Admin, CEO / GCC leadership, Function head, Relationship owner and Action owner, with extra restrictions on sensitive records
+- **Mobile companion**: customer brief, quick feedback with dictation, action progress and closure, evidence upload, alerts
 
-One Customer, One Memory, One GCC View.
+## How it works
 
-## Reviewer start
+1. An admin creates access for the team.
+2. An authorized user records the customer and its stakeholders.
+3. Before a meeting, the leader reviews the customer brief and outstanding commitments.
+4. After the meeting, the leader records feedback and sentiment.
+5. Follow-ups become actions with an owner and a deadline.
+6. The owner updates progress, attaches evidence and closes the action.
+7. Leadership reviews alerts, trends, escalations and overdue work.
+8. The next meeting starts with all of that history.
 
-Read **SUBMISSION.md** for requirement coverage, the demonstration sequence, automated evidence and explicit limits.
+## Tech stack
 
-Requires Node.js 22.13+ and npm. All commands below are local; none deploy or publish.
+| Layer | Technology |
+| --- | --- |
+| Web app | Next.js 16 (App Router), React 19, Tailwind CSS, shadcn/ui |
+| Data | Neon PostgreSQL with Drizzle ORM |
+| AI | Vercel AI SDK (executive summary) |
+| Hosting | Vercel |
+| Mobile | Expo / React Native (Android) |
 
-```powershell
-npm run install:ci
-npm run demo
+## Try it
+
+1. Open https://customer-360-theta.vercel.app.
+2. Sign in with the reviewer credentials supplied with the submission. Credentials are deliberately not published in this repository.
+3. To use Android, install the APK and sign in with the same account.
+
+The step-by-step test plan is in [CLIENT-PROJECT-FLOW-AND-TESTING.md](CLIENT-PROJECT-FLOW-AND-TESTING.md).
+
+## Run locally
+
+Requires Node.js 22.13+ and npm. Use a separate development database. Never point local development at production.
+
+```bash
+npm ci
+# create .env.local with the variables below
+node scripts/provision-postgres.mjs
+npm run dev
 ```
 
-Open http://127.0.0.1:5175/ and enter the email and password generated in `.sites-runtime/local-login.json`. Open that file on the PC running the demo. Signing out returns you to the login form. The local runner creates a fresh D1 database when needed, preserves existing complete databases, serves the built app and checks reminders every five minutes. Stop other local application servers before starting it. Do not expose this demo publicly.
+### Environment variables
 
-For source development: stop the demo, then `npm run dev` (port 5173).
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | Pooled PostgreSQL connection string |
+| `DATABASE_URL_UNPOOLED` | For migrations | Direct PostgreSQL connection |
+| `APP_URL` | Yes | Public base URL of the app |
+| `CRON_SECRET` | For reminders | Protects the scheduled reminder endpoint |
+| `EMAIL_API_KEY`, `EMAIL_FROM` | Optional | Email notifications through an API provider |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | Optional | Email notifications through SMTP |
+| `EXPO_ACCESS_TOKEN` | Optional | Remote push notifications to the mobile app |
 
-## Checks
+On first provisioning, the script writes local reviewer credentials into the git-ignored runtime directory.
 
-`npm run typecheck`, `npm test`, `npm run build`.
+### Checks
 
-See SUBMISSION.md for authentication and integration checks. They create fictional local records. Tests do not send real email/push messages.
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
 
-## Mobile and packaging
+### Mobile
 
-Native Expo source is in `mobile`; see `mobile/README.md`. Generate the source submission archive with `python scripts/package-submission.py`. Output is in `outputs/submission`; the packager excludes dependency caches, generated native projects, local databases and secrets. An existing locally built APK is included separately.
+```bash
+cd mobile
+npm ci
+npx expo start
+```
 
-Email/remote push adapters need separately configured providers. In-app background reminders need no external account. AI is an optional future phase. No deployment, store submission, enterprise rollout or real-world satisfaction outcome is claimed.
+See [mobile/README.md](mobile/README.md) for building the Android APK.
+
+## Project structure
+
+```
+app/          Next.js routes, pages and API handlers
+components/   Shared UI components
+lib/          Domain logic: access policy, briefs, reminders, validation, data access
+db/           Database schema
+drizzle-postgres/  PostgreSQL migrations
+scripts/      Provisioning, build and packaging scripts
+tests/        Workflow tests
+mobile/       Expo / React Native Android app
+```
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [CLIENT-PROJECT-FLOW-AND-TESTING.md](CLIENT-PROJECT-FLOW-AND-TESTING.md) | Client guide, end-to-end flow and acceptance test plan, **start here** |
+| [CUSTOMER-360-USER-GUIDE.md](CUSTOMER-360-USER-GUIDE.md) | Day-to-day user guide |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design and data model |
+| [SUBMISSION.md](SUBMISSION.md) | Requirement coverage and evidence |
+| [CLIENT-ACCEPTANCE.md](CLIENT-ACCEPTANCE.md) | Acceptance report and outstanding checks |
+
+> An earlier prototype ran on Cloudflare Workers with D1. Production now runs on Vercel with Neon PostgreSQL; the remaining Cloudflare files are historical.
